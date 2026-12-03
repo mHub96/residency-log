@@ -1,6 +1,6 @@
 # Residency Log — installable PWA
 
-Host this folder on any HTTPS static host (Cloudflare Pages, GitHub Pages, Netlify).
+Live app: https://mhub96.github.io/residency-log/ (GitHub Pages, served from `main`). Any HTTPS static host also works.
 Keep all files together. Then open the site on the phone and choose
 "Add to Home screen" / "Install app".
 
