@@ -1,73 +1,111 @@
-/* Residency Log — playful cats (optional, off by default) */
+/* Residency Log — playful cats (optional, off by default)
+   Two drawn poses share one SVG: .stand (side view; walk, run, crouch, jump, push, scratch, startle)
+   and .sit (3/4 view; sit, groom, bat, sorry, happy). Legs are jointed (hip/knee, shoulder/elbow),
+   the tail is three chained segments, and the walk is a lateral-sequence gait (4 legs, ¼ cycle apart). */
 .cats{position:absolute;left:0;top:0;width:100%;height:0;z-index:36;pointer-events:none}
-.cat{position:absolute;left:0;top:0;width:96px;height:77px;pointer-events:auto;cursor:grab;touch-action:none;will-change:transform;-webkit-user-select:none;user-select:none}
-.cat svg{width:100%;height:100%;overflow:visible;display:block;transition:transform .25s}
+.cat{position:absolute;left:0;top:0;width:110px;height:86px;pointer-events:auto;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;--T:.62s;transition:opacity .25s}
+.cat.run{--T:.34s}
+.cat svg{width:100%;height:100%;overflow:visible;display:block}
 .cat.left svg{transform:scaleX(-1)}
-.cat .shadow{fill:rgba(0,0,0,.14)}
-.cat *{transform-box:fill-box}
-.cat .leg{transform-origin:50% 8%}
-.cat .tail{transform-origin:100% 100%;animation:catTail 1.8s ease-in-out infinite}
-.cat .head{transform-origin:30% 80%;transition:transform .3s cubic-bezier(.3,.7,.4,1.4)}
-.cat .bod{transition:transform .3s cubic-bezier(.3,.7,.4,1.4)}
-.cat .ear{transform-origin:50% 100%;transition:transform .3s}
-.cat .eyes{transform-origin:50% 50%;animation:catBlink 4.6s infinite}
-.cat .e-sorry,.cat .e-happy{display:none}
-@keyframes catTail{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(12deg)}}
-@keyframes catBlink{0%,93%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
-/* walking */
-.cat.walk .leg.a{animation:catLegA .42s linear infinite}
-.cat.walk .leg.b{animation:catLegB .42s linear infinite}
-.cat.walk .bod,.cat.walk .head{animation:catBob .21s ease-in-out infinite alternate}
-@keyframes catLegA{0%,100%{transform:rotate(24deg)}50%{transform:rotate(-24deg)}}
-@keyframes catLegB{0%,100%{transform:rotate(-24deg)}50%{transform:rotate(24deg)}}
-@keyframes catBob{to{transform:translateY(-1.6px)}}
-/* sitting */
-.cat.sit .bod{transform:translateY(5px) rotate(-14deg)}
-.cat.sit .leg.back{transform:translateY(4px) scaleY(.55)}
-.cat.sit .head{transform:translateY(-3px)}
-.cat.sit .tail{animation:catTailSlow 3s ease-in-out infinite}
-@keyframes catTailSlow{0%,100%{transform:rotate(30deg)}50%{transform:rotate(44deg)}}
-/* grooming */
-.cat.groom .head{transform:rotate(22deg) translateY(4px)}
-.cat.groom .leg.nf{animation:catLick .5s ease-in-out infinite alternate}
-@keyframes catLick{from{transform:rotate(-95deg) translateY(-6px)}to{transform:rotate(-120deg) translateY(-10px)}}
-/* scratching */
-.cat.scratch .bod{transform:rotate(-16deg) translateY(-4px)}
-.cat.scratch .head{transform:rotate(-10deg) translateY(-8px)}
-.cat.scratch .leg.nf{animation:catScratch .14s linear infinite alternate}
-.cat.scratch .leg.ff{animation:catScratch .14s linear infinite alternate-reverse}
-@keyframes catScratch{from{transform:rotate(-150deg) translateY(-14px)}to{transform:rotate(-110deg) translateY(-6px)}}
-/* batting / playing */
-.cat.bat .leg.nf{animation:catBat .3s cubic-bezier(.3,.7,.4,1.4) infinite alternate}
-.cat.bat .head{transform:rotate(-6deg)}
-.cat.bat .tail{animation-duration:.6s}
-@keyframes catBat{from{transform:rotate(0)}to{transform:rotate(-80deg)}}
-/* pushing */
-.cat.push .bod,.cat.push .head{transform:translateX(4px) rotate(5deg)}
-.cat.push .leg.nf{transform:rotate(-78deg)}
-/* jumping */
-.cat.jump .leg.front{transform:rotate(-40deg)}
-.cat.jump .leg.back{transform:rotate(40deg)}
-.cat.jump .bod{transform:scaleX(1.06)}
-/* crouch before pounce */
-.cat.crouch .bod,.cat.crouch .head{transform:translateY(7px)}
-.cat.crouch .tail{animation-duration:.35s}
-/* sorry: droopy ears, big glossy eyes */
-.cat.sorry .ear{transform:rotate(38deg) translateY(3px)}
-.cat.sorry .ear.r{transform:rotate(-38deg) translateY(3px)}
-.cat.sorry .head{transform:rotate(-9deg) translateY(4px)}
-.cat.sorry .bod{transform:translateY(5px) rotate(-14deg)}
-.cat.sorry .leg.back{transform:translateY(4px) scaleY(.55)}
-.cat.sorry .e-normal{display:none}.cat.sorry .e-sorry{display:inline}
-.cat.sorry .tail{animation:catTailSad 2.4s ease-in-out infinite}
-.cat.sorry svg{animation:catTremble 2.2s ease-in-out infinite}
-@keyframes catTailSad{0%,100%{transform:rotate(55deg)}50%{transform:rotate(62deg)}}
-@keyframes catTremble{0%,90%,100%{translate:0}92%{translate:-1px 0}94%{translate:1px 0}96%{translate:-1px 0}}
-/* happy (petted) */
-.cat.happy .e-normal{display:none}.cat.happy .e-happy{display:inline}
-.cat.happy .head{transform:rotate(-8deg)}
-.cat.happy svg{animation:catPurr .08s linear infinite alternate}
-@keyframes catPurr{to{translate:.6px 0}}
+.cat *{transform-box:view-box}
+.cat .sp{display:none}
+.cat.is-stand .stand,.cat.is-sit .sit{display:inline}
+.cat .shadow{fill:rgba(0,0,0,.13)}
+.cat .ol{stroke:rgba(45,30,25,.42);stroke-width:1.3;stroke-linejoin:round}
+.cat .eye-s,.cat .eye-h,.cat .mouth-s,.cat .mouth-h,.cat .tongue,.cat .brows{display:none}
+.cat.f-sorry .eye-n,.cat.f-sorry .mouth-n{display:none}.cat.f-sorry .eye-s,.cat.f-sorry .mouth-s,.cat.f-sorry .brows{display:inline}
+.cat.f-happy .eye-n,.cat.f-happy .mouth-n{display:none}.cat.f-happy .eye-h,.cat.f-happy .mouth-h{display:inline}
+.cat.f-lick .tongue{display:inline}.cat.f-lick .mouth-n{display:none}
+
+/* idle life: blink, breathing, ear twitch, tail wave */
+.cat .eye-n{transform-origin:var(--eo);animation:cBlink 5.2s infinite}
+@keyframes cBlink{0%,94%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
+.cat .t1{transform-origin:34px 54px;animation:cT1 2.4s ease-in-out infinite alternate}
+.cat .t2{transform-origin:22px 39px;animation:cT2 2.4s ease-in-out infinite alternate;animation-delay:-.5s}
+.cat .t3{transform-origin:22px 24px;animation:cT3 2.4s ease-in-out infinite alternate;animation-delay:-1s}
+@keyframes cT1{from{transform:rotate(-8deg)}to{transform:rotate(9deg)}}
+@keyframes cT2{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+@keyframes cT3{from{transform:rotate(-20deg)}to{transform:rotate(22deg)}}
+.cat .stip{transform-origin:96px 101px;animation:cTip 1.9s ease-in-out infinite alternate}
+@keyframes cTip{from{transform:rotate(-6deg)}to{transform:rotate(16deg)}}
+.cat .sit .chest{transform-origin:72px 100px;animation:cBreath 2.8s ease-in-out infinite}
+@keyframes cBreath{50%{transform:scaleY(1.018)}}
+.cat .ear{transition:transform .25s}
+.cat .sit .ear.r{transform-origin:98px 28px;animation:cEar 7s infinite}
+@keyframes cEar{0%,90%,100%{transform:none}92%{transform:rotate(-14deg)}95%{transform:rotate(4deg)}}
+
+/* ---- stand pose ---- */
+.cat .nh{transform-origin:44px 62px}.cat .fh{transform-origin:48px 62px}
+.cat .nf{transform-origin:95px 62px}.cat .ff{transform-origin:90px 62px}
+.cat .nh .low{transform-origin:46px 80px}.cat .fh .low{transform-origin:50px 79px}
+.cat .nf .low{transform-origin:95px 81px}.cat .ff .low{transform-origin:90px 81px}
+.cat .stand .head{transform-origin:100px 50px;transition:transform .25s}
+.cat .stand .torso{transition:transform .25s}
+.cat.walk .nh,.cat.run .nh{animation:cHind var(--T) linear infinite}
+.cat.walk .fh,.cat.run .fh{animation:cHind var(--T) linear infinite;animation-delay:calc(var(--T) * -.5)}
+.cat.walk .nf,.cat.run .nf{animation:cFore var(--T) linear infinite;animation-delay:calc(var(--T) * -.25)}
+.cat.walk .ff,.cat.run .ff{animation:cFore var(--T) linear infinite;animation-delay:calc(var(--T) * -.75)}
+.cat.walk .nh .low,.cat.run .nh .low{animation:cKnee var(--T) linear infinite}
+.cat.walk .fh .low,.cat.run .fh .low{animation:cKnee var(--T) linear infinite;animation-delay:calc(var(--T) * -.5)}
+.cat.walk .nf .low,.cat.run .nf .low{animation:cElbow var(--T) linear infinite;animation-delay:calc(var(--T) * -.25)}
+.cat.walk .ff .low,.cat.run .ff .low{animation:cElbow var(--T) linear infinite;animation-delay:calc(var(--T) * -.75)}
+.cat.walk .torso,.cat.run .torso{animation:cBob calc(var(--T) / 2) ease-in-out infinite}
+.cat.walk .stand .head{animation:cHead calc(var(--T) / 2) ease-in-out infinite}
+.cat.run .nh,.cat.run .fh{animation-name:cHindR}.cat.run .nf,.cat.run .ff{animation-name:cForeR}
+.cat.run .stand .head{transform:translateY(3px) rotate(6deg)}
+.cat.run .t1{animation:none;transform:rotate(-28deg)}
+@keyframes cHind{0%{transform:rotate(-17deg)}62%{transform:rotate(17deg)}100%{transform:rotate(-17deg)}}
+@keyframes cFore{0%{transform:rotate(-15deg)}62%{transform:rotate(16deg)}100%{transform:rotate(-15deg)}}
+@keyframes cHindR{0%{transform:rotate(-30deg)}55%{transform:rotate(30deg)}100%{transform:rotate(-30deg)}}
+@keyframes cForeR{0%{transform:rotate(-34deg)}55%{transform:rotate(28deg)}100%{transform:rotate(-34deg)}}
+@keyframes cKnee{0%,60%{transform:rotate(0)}78%{transform:rotate(36deg)}94%{transform:rotate(8deg)}100%{transform:rotate(0)}}
+@keyframes cElbow{0%,60%{transform:rotate(0)}78%{transform:rotate(52deg)}100%{transform:rotate(0)}}
+@keyframes cBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
+@keyframes cHead{0%,100%{transform:translateY(.4px)}50%{transform:translateY(-1px)}}
+/* crouch: body low, hind wiggle before a pounce */
+.cat.crouch .torso,.cat.crouch .stand .head{transform:translateY(7px)}
+.cat.crouch .nh,.cat.crouch .fh,.cat.crouch .nf,.cat.crouch .ff{transform:translateY(7px) scaleY(.78)}
+.cat.crouch .stand{animation:cWiggle .18s ease-in-out infinite alternate}
+.cat.crouch .t1{animation-duration:.4s}
+@keyframes cWiggle{from{transform:translateX(-.8px)}to{transform:translateX(.8px)}}
+/* jump: legs stretched fore and aft */
+.cat.jump .nh,.cat.jump .fh{transform:rotate(34deg)}
+.cat.jump .nf,.cat.jump .ff{transform:rotate(-40deg)}
+.cat.jump .torso{transform:rotate(-4deg)}
+/* push: leaning in, near forepaw extended against the element */
+.cat.push .torso,.cat.push .stand .head{transform:translateX(3px)}
+.cat.push .nf{transform:rotate(-64deg)}.cat.push .nf .low{transform:rotate(-12deg)}
+.cat.push .ff{transform:rotate(-20deg)}
+.cat.push .nh{transform:rotate(14deg)}.cat.push .fh{transform:rotate(10deg)}
+/* scratch: rears up on hind legs, forepaws clawing */
+.cat.scratch .stand{transform-origin:46px 100px;transform:rotate(-27deg)}
+.cat.scratch .nf{animation:cClaw .17s ease-in-out infinite alternate}
+.cat.scratch .ff{animation:cClaw .17s ease-in-out infinite alternate-reverse}
+@keyframes cClaw{from{transform:rotate(-120deg)}to{transform:rotate(-82deg)}}
+/* startle: arched back, tail straight up */
+.cat.startle .torso{transform:translateY(-5px) scaleY(1.07)}
+.cat.startle .stand .head{transform:translateY(-3px)}
+.cat.startle .t1{animation:none;transform:rotate(-38deg)}.cat.startle .t2,.cat.startle .t3{animation:none;transform:none}
+.cat.startle .stand .ear{transform:rotate(14deg)}
+
+/* ---- sit pose ---- */
+.cat .sit .head{transform-origin:82px 54px;transition:transform .3s cubic-bezier(.3,.7,.4,1.4)}
+.cat .snf{transform-origin:88px 66px;transition:transform .2s}
+.cat.groom .sit .head{transform:rotate(16deg) translate(2px,5px)}
+.cat.groom .snf{animation:cLick .5s ease-in-out infinite alternate}
+@keyframes cLick{from{transform:rotate(-118deg) translateY(-2px)}to{transform:rotate(-132deg) translateY(-5px)}}
+.cat.bat .snf{animation:cBat .56s cubic-bezier(.3,.7,.3,1) infinite}
+.cat.bat .sit .head{transform:rotate(-7deg)}
+@keyframes cBat{0%,100%{transform:rotate(0)}35%{transform:rotate(-82deg)}55%{transform:rotate(-74deg)}}
+.cat.sorry .sit .head{transform:rotate(-9deg) translateY(3px)}
+.cat.sorry .sit .ear.l{transform-origin:72px 28px;transform:rotate(-30deg) translateY(3px);animation:none}
+.cat.sorry .sit .ear.r{transform-origin:98px 28px;transform:rotate(30deg) translateY(3px);animation:none}
+.cat.sorry .stip{animation-duration:3.4s}
+.cat.sorry .sit{animation:cTremble 2.6s ease-in-out infinite}
+@keyframes cTremble{0%,88%,100%{transform:none}91%{transform:translateX(-.7px)}94%{transform:translateX(.7px)}97%{transform:translateX(-.5px)}}
+.cat.f-happy .sit .head{transform:rotate(-10deg)}
+.cat.f-happy .sit{animation:cPurr .07s linear infinite alternate}
+@keyframes cPurr{to{transform:translateX(.5px)}}
 
 /* knocked element falling */
 .fall-clone{position:fixed;z-index:37;margin:0!important;pointer-events:none;box-sizing:border-box}
@@ -78,20 +116,24 @@
 @keyframes meowPop{0%{opacity:0;transform:translateY(8px) scale(.5)}15%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}
 .heart{position:absolute;z-index:38;pointer-events:none;width:16px;height:16px;animation:heartUp 1.1s ease-out forwards}
 @keyframes heartUp{from{opacity:1;transform:translate(0,0) scale(.6)}to{opacity:0;transform:translate(var(--dx,0),-46px) scale(1.15)}}
-.mist{position:absolute;z-index:38;pointer-events:none;width:0;height:0}
-.mist i{position:absolute;left:0;top:0;width:var(--s,26px);height:var(--s,26px);margin:calc(var(--s,26px) / -2) 0 0 calc(var(--s,26px) / -2);border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff,rgba(230,232,240,.85) 55%,rgba(210,215,230,0) 72%);animation:mistPuff 1s cubic-bezier(.2,.7,.3,1) forwards;animation-delay:var(--d,0s)}
-.mist b{position:absolute;left:0;top:0;width:8px;height:8px;margin:-4px 0 0 -4px;background:#ffe27a;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);animation:sparkle .9s ease-out forwards;animation-delay:var(--d,0s)}
-@keyframes mistPuff{0%{opacity:0;transform:translate(0,0) scale(.3)}25%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) scale(1.9)}}
-@keyframes sparkle{0%{opacity:0;transform:translate(0,0) scale(.2) rotate(0)}30%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) scale(1.2) rotate(120deg)}}
+.pawtap{position:absolute;z-index:38;pointer-events:none;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:2px solid rgba(255,255,255,.9);box-shadow:0 0 0 2px rgba(0,0,0,.12);animation:pawTap .45s ease-out forwards}
+@keyframes pawTap{from{transform:scale(.3);opacity:1}to{transform:scale(1.5);opacity:0}}
+/* magical smoke: billows over the spot, element returns underneath, then it clears */
+.smoke{position:absolute;z-index:39;pointer-events:none}
+.smoke i{position:absolute;left:var(--x);top:var(--y);width:var(--s);height:var(--s);margin:calc(var(--s) / -2) 0 0 calc(var(--s) / -2);border-radius:50%;
+  background:radial-gradient(circle at 38% 32%,#fff 0,#f4f1ff 38%,#ddd6f5 62%,rgba(221,214,245,0) 72%);transform:scale(0) rotate(0);opacity:0;
+  animation:smokeIn .5s cubic-bezier(.2,.8,.3,1.2) forwards,smokeOut 1s cubic-bezier(.4,0,.6,1) forwards;animation-delay:var(--d),calc(.9s + var(--d) * .6)}
+@keyframes smokeIn{to{transform:scale(1) rotate(var(--r));opacity:.97}}
+@keyframes smokeOut{from{transform:scale(1) rotate(var(--r));opacity:.97}to{transform:translate(var(--dx),var(--dy)) scale(1.6) rotate(calc(var(--r) * 2));opacity:0}}
+.smoke b{position:absolute;left:var(--x);top:var(--y);width:10px;height:10px;margin:-5px 0 0 -5px;background:radial-gradient(circle,#fff6c9,#ffd75e 60%,transparent 70%);
+  clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);opacity:0;animation:twinkle 1.6s ease-in-out forwards;animation-delay:var(--d)}
+@keyframes twinkle{0%{opacity:0;transform:scale(.2) rotate(0)}30%{opacity:1;transform:scale(1.3) rotate(45deg)}60%{opacity:.9;transform:scale(.8) rotate(90deg)}100%{opacity:0;transform:translateY(-24px) scale(.4) rotate(160deg)}}
 .scratchmark{position:absolute;z-index:34;pointer-events:none;width:46px;height:40px;transition:opacity 1.4s}
-.scratchmark path{fill:none;stroke:rgba(110,70,40,.55);stroke-width:2.6;stroke-linecap:round;stroke-dasharray:50;stroke-dashoffset:50;animation:claw .35s ease-out forwards}
-.scratchmark path:nth-child(2){animation-delay:.08s}.scratchmark path:nth-child(3){animation-delay:.16s}
+.scratchmark path{fill:none;stroke:rgba(110,70,40,.55);stroke-width:2.6;stroke-linecap:round;stroke-dasharray:50;stroke-dashoffset:50;animation:claw .3s ease-out forwards}
+.scratchmark path:nth-child(2){animation-delay:.09s}.scratchmark path:nth-child(3){animation-delay:.18s}
 [data-skin="glass"] .scratchmark path,[data-mode="dark"] .scratchmark path{stroke:rgba(255,235,210,.45)}
 @keyframes claw{to{stroke-dashoffset:0}}
-.cat-bumped{animation:catBump .5s cubic-bezier(.3,.7,.4,1.6)}
-@keyframes catBump{0%{transform:none}30%{transform:translateX(5px) rotate(2deg)}60%{transform:translateX(-3px) rotate(-1.5deg)}100%{transform:none}}
-.cat-restored{animation:catRestore .55s cubic-bezier(.3,.7,.4,1.5)}
-@keyframes catRestore{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:none}}
+.restored{animation:none}
 
 /* settings switch */
 .switch{position:relative;flex:none;width:52px;height:32px;border-radius:999px;background:var(--line2);transition:background-color .25s}
@@ -100,4 +142,3 @@
 .switch[aria-checked=true]::after{transform:translateX(20px)}
 [dir=rtl] .switch::after{left:auto;right:3px}
 [dir=rtl] .switch[aria-checked=true]::after{transform:translateX(-20px)}
-.switch:active::after{width:30px}

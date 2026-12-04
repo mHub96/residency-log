@@ -1,4 +1,4 @@
-// Residency Log — Design 2 · © Dr. Mohammed Riyadh Jaafar & Ph. Hanan Abdulameer. All rights reserved.
+// Residency Log — Design 2 · © Ph. Hanan Abdulameer. All rights reserved.
 import { icon } from './icons.js';
 import { t, setLang, getLang, locale, STR } from './i18n.js';
 import * as db from './db.js';

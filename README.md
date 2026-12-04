@@ -22,9 +22,9 @@ Data
   restarts; elsewhere you re-link the original once per session to view it full size.
 - Use Settings > Export backup regularly.
 
-© Dr. Mohammed Riyadh Jaafar & Ph. Hanan Abdulameer. All rights reserved.
+© Ph. Hanan Abdulameer. All rights reserved.
 
 ## Design history
-- **Playful cats** (4 Dec 2026): optional animated cats in More → Fun (sounds, 1–3 cats).
+- **Playful cats** (4 Dec 2026): optional cats in More → Fun — drawn poses with jointed legs, real recorded CC0 cat sounds (sounds/CREDITS.md), cats join over time, tap to shoo, stroke to purr, any element (even whole cards) can be knocked off; tap the guilty cat for magical smoke that restores it.
 - **Design 2** (4 Dec 2026, current): three switchable skins (Clinical Ledger, Midnight Glass, Swiss Clinical), English/Arabic, targets & progress rings, reflections, supervisor signatures, calendar heat-map, animated interactions.
 - **Design 1** (3 Dec 2026): branch `design-1`, and a frozen live copy at https://mhub96.github.io/residency-log/v1/

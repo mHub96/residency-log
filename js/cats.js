@@ -1,262 +1,346 @@
-// Residency Log — playful cats. Optional (off by default), enabled in More → Fun.
-// Cartoon cats wander, play with and scratch UI elements, meow (synthesised, no audio files),
-// and now and then push an element off the screen. The guilty cat then sits in its place with
-// apologetic eyes; pet or tap it and it vanishes in a puff of mist, and the element comes back.
+// Residency Log — playful cats (optional; More → Fun).
+// • Drawn cats with two poses (side-view standing/walking, 3/4 sitting), jointed legs, chained tail.
+// • Real recorded cat sounds (CC0, see sounds/CREDITS.md); every cat gets its own pitch.
+// • Cats join one by one over time. Tap a cat → it startles and runs off screen. Stroke it → it purrs.
+// • Any UI element — buttons, chips, rows, whole cards — can be batted, scratched or pushed off screen.
+//   The cat that pushed it sits in its place looking sorry; tap or pet it and a magical smoke billows,
+//   the element is put back underneath, and only then the smoke clears.
 
 const VARIANTS = [
-  { body: '#f3a542', dark: '#d47b22', belly: '#ffe6c2', iris: '#7bc043', pat: 'tabby' },
-  { body: '#a3acb6', dark: '#727c87', belly: '#eef0f2', iris: '#f2c14e', pat: 'tabby' },
-  { body: '#2f2e37', dark: '#1a1920', belly: '#4a4853', iris: '#ffd23f', pat: '' },
-  { body: '#f8f5f0', dark: '#ddd4c7', belly: '#ffffff', iris: '#5aa9ea', pat: '' },
-  { body: '#fbf2e3', dark: '#e3d4be', belly: '#ffffff', iris: '#8cc152', pat: 'calico' },
-  { body: '#efe1c8', dark: '#5e4636', belly: '#faf3e6', iris: '#4aa3e0', pat: 'points' }
+  { body: '#f2a547', dark: '#d07a26', light: '#ffe7c4', iris: '#86c440', pat: 'tabby' },
+  { body: '#a7b0ba', dark: '#737d88', light: '#eff1f3', iris: '#f2c14e', pat: 'tabby' },
+  { body: '#33313b', dark: '#1d1c23', light: '#4c4a56', iris: '#ffd23f', pat: '' },
+  { body: '#f8f5f0', dark: '#ddd4c7', light: '#ffffff', iris: '#5aa9ea', pat: '' },
+  { body: '#fbf2e3', dark: '#e3d4be', light: '#ffffff', iris: '#8cc152', pat: 'calico' },
+  { body: '#efe1c8', dark: '#5e4636', light: '#faf3e6', iris: '#4aa3e0', pat: 'points' },
+  { body: '#c9b8a6', dark: '#8f7a66', light: '#f3ebe2', iris: '#c9a227', pat: 'tabby' }
 ];
-const PLAY_SEL = '.tile,.entry,.stat,.rcard,.skincard,.day,.btn.soft,.rowbtn,.sec-h h2,.month';
-const PUSH_SEL = '.tile,.entry,.stat,.rcard,.day,.sec-h h2,.month,.skincard';
-const W = 96, H = 77, FEET = 74;
+// Every visible UI element can be played with; larger blocks (whole cards) are fair game too.
+const TARGETS = '.card,.hero,.group,.tile,.entry,.chip,.btn,.ib,.stat,.rcard,.day,.rowbtn,.search,.skincard,.month,.sec-h h2,.tab,.brand,.legend,.cal-nav h2,.signbox,.refl,.foot';
+const W = 110, H = 86, FEET = 82, REACH = { x: 42, y: -20 };
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+/* ---------------- drawing ---------------- */
+function eyeAlmond(x, y, r, iris) {
+  return `<g class="eye-n" style="--eo:${x}px ${y}px"><path d="M${x - r} ${y}Q${x} ${y - r * 1.25} ${x + r} ${y}Q${x} ${y + r * 1.25} ${x - r} ${y}Z" fill="${iris}" stroke="#1d1d24" stroke-width=".9"/><ellipse cx="${x + .5}" cy="${y}" rx="${r * .36}" ry="${r * .82}" fill="#111"/><circle cx="${x - r * .3}" cy="${y - r * .38}" r="${r * .27}" fill="#fff"/><path d="M${x - r - .4} ${y - .5}Q${x} ${y - r * 1.4} ${x + r + .4} ${y - .5}" stroke="#1d1d24" stroke-width="1.4" fill="none" stroke-linecap="round"/></g>`;
+}
 function catSVG(v) {
-  const out = 'stroke="rgba(40,25,20,.38)" stroke-width="1.3"';
-  const ear = v.pat === 'points' ? v.dark : v.body, leg = v.pat === 'points' ? v.dark : v.body, tail = v.pat === 'points' ? v.dark : v.body;
-  const tabby = v.pat === 'tabby' ? `<g stroke="${v.dark}" stroke-width="3" stroke-linecap="round" fill="none"><path d="M44 45q3 8 0 14"/><path d="M54 43q3 8 0 15"/><path d="M64 44q3 8 0 14"/></g>` : '';
-  const calico = v.pat === 'calico' ? `<ellipse cx="42" cy="55" rx="11" ry="8" fill="#e8913a"/><ellipse cx="65" cy="51" rx="9" ry="6.5" fill="#34303a"/>` : '';
-  const headPat = v.pat === 'tabby' ? `<g stroke="${v.dark}" stroke-width="2.4" stroke-linecap="round"><path d="M86 27v5M90.5 26v6M95 27v5"/></g>` : v.pat === 'calico' ? `<path d="M74 34q4-12 14-9q-6 6-6 14z" fill="#e8913a"/>` : '';
-  const eye = (cx) => `<ellipse cx="${cx}" cy="41" rx="3.9" ry="4.9" fill="${v.iris}" stroke="#1d1d24" stroke-width="1"/><ellipse cx="${cx + .5}" cy="41.4" rx="1.7" ry="3.6" fill="#111"/><circle cx="${cx - 1.1}" cy="39.3" r="1.2" fill="#fff"/>`;
-  const sorryEye = (cx) => `<circle cx="${cx}" cy="42" r="6.3" fill="#1b1b24"/><circle cx="${cx - 2.2}" cy="39.8" r="2.3" fill="#fff"/><circle cx="${cx + 2.1}" cy="44.2" r="1.1" fill="#fff"/><path d="M${cx - 4.6} 45.8q4.6 3 9.2 0" stroke="#9fd3ff" stroke-width="1.2" fill="none" opacity=".9"/>`;
-  return `<svg viewBox="0 0 120 96" aria-hidden="true">
-  <ellipse class="shadow" cx="58" cy="92.5" rx="33" ry="3.6"/>
-  <g class="tail"><path d="M30 60C13 58 6 40 14 28c3-5 9-3 7 3-5 9-3 19 9 23" fill="none" stroke="${tail}" stroke-width="7.5" stroke-linecap="round"/></g>
-  <g class="leg b back"><rect x="35" y="64" width="9" height="26" rx="4.5" fill="${v.dark}"/></g>
-  <g class="leg a front ff"><rect x="77" y="64" width="9" height="26" rx="4.5" fill="${v.dark}"/></g>
-  <g class="bod"><ellipse cx="55" cy="61" rx="32" ry="19" fill="${v.body}" ${out}/><ellipse cx="58" cy="68" rx="21" ry="10" fill="${v.belly}"/>${calico}${tabby}</g>
-  <g class="leg a back"><rect x="28" y="66" width="9.5" height="25" rx="4.7" fill="${leg}" ${out}/><ellipse cx="32.7" cy="89.5" rx="5.6" ry="2.6" fill="${v.belly}"/></g>
-  <g class="leg b front nf"><rect x="70" y="66" width="9.5" height="25" rx="4.7" fill="${leg}" ${out}/><ellipse cx="74.7" cy="89.5" rx="5.6" ry="2.6" fill="${v.belly}"/></g>
-  <g class="head">
-    <g class="ear"><path d="M71 35 76 13 89 28z" fill="${ear}" ${out}/><path d="M75 31 77.5 19 85 28z" fill="#f7a9b8"/></g>
-    <g class="ear r"><path d="M92 27 105 12 107 34z" fill="${ear}" ${out}/><path d="M95.5 27 103.5 18 104.5 31z" fill="#f7a9b8"/></g>
-    <circle cx="89" cy="44" r="20" fill="${v.body}" ${out}/>${headPat}
-    <ellipse cx="96" cy="51.5" rx="10" ry="6.5" fill="${v.pat === 'points' ? '#8a6c57' : v.belly}"/>
-    <ellipse cx="80" cy="50" rx="4" ry="2.4" fill="#ff8fa8" opacity=".45"/><ellipse cx="104" cy="50" rx="3.4" ry="2.2" fill="#ff8fa8" opacity=".45"/>
-    <g class="eyes e-normal">${eye(83.5)}${eye(96.5)}</g>
-    <g class="e-sorry">${sorryEye(83)}${sorryEye(97)}<path d="M77.5 33.5 86.5 30.5M93.5 30.5 102.5 33.5" stroke="#3a2a22" stroke-width="1.8" stroke-linecap="round"/></g>
-    <g class="e-happy" stroke="#2a2026" stroke-width="2" fill="none" stroke-linecap="round"><path d="M79.5 42.5q4-5 8 0"/><path d="M92.5 42.5q4-5 8 0"/></g>
-    <path d="M94.6 47.6h3.8l-1.9 2.4z" fill="#f07a92"/>
-    <path class="e-normal" d="M96.5 50.2q-2.4 3.2-5 1.6M96.5 50.2q2.4 3.2 5 1.6" stroke="#4a3330" stroke-width="1.2" fill="none" stroke-linecap="round"/>
-    <path class="e-happy" d="M92 51q4.5 5 9 0" stroke="#4a3330" stroke-width="1.3" fill="#e9707f" stroke-linecap="round"/>
-    <path class="e-sorry" d="M91.5 54.5q2-2 4 0t4 0" stroke="#4a3330" stroke-width="1.2" fill="none" stroke-linecap="round"/>
-    <g stroke="rgba(60,40,35,.55)" stroke-width=".9" stroke-linecap="round"><path d="M103 50.5l13-3M103 52.5l13 .5M88 51l-12-2M88 53l-12 1"/></g>
+  const B = v.body, D = v.dark, L = v.light, P = '#f6a8b8', ear = v.pat === 'points' ? D : B, leg = v.pat === 'points' ? D : B, tail = v.pat === 'points' ? D : B;
+  const tabbyS = v.pat === 'tabby' ? `<g stroke="${D}" stroke-width="3.2" stroke-linecap="round" fill="none" opacity=".85"><path d="M56 43q3 7 1 13"/><path d="M66 42q3 8 1 14"/><path d="M76 42.5q3 7 1 13"/><path d="M46 47q4 6 3 11"/></g>` : '';
+  const calicoS = v.pat === 'calico' ? `<path d="M44 52c4-10 16-12 22-6-2 8-14 12-22 6z" fill="#e8913a"/><path d="M74 44c6-4 14-2 16 4-6 4-12 4-16-4z" fill="#38343e"/>` : '';
+  const tabbyT = v.pat === 'tabby' ? `<g stroke="${D}" stroke-width="2.4" stroke-linecap="round" opacity=".85"><path d="M48 70q6 2 8 8M46 79q6 1 9 6M58 62q5 0 8 4"/></g>` : '';
+  const calicoT = v.pat === 'calico' ? `<path d="M42 72c4-8 14-8 18-2-4 6-12 8-18 2z" fill="#e8913a"/><path d="M60 58c5-3 11-1 12 4-5 3-9 2-12-4z" fill="#38343e"/>` : '';
+  const headStripe = v.pat === 'tabby' ? `<g stroke="${D}" stroke-width="2.2" stroke-linecap="round" opacity=".85"><path d="M110 24v4.5M114.5 23v5.5M119 24v4.5"/></g>` : v.pat === 'calico' ? `<path d="M98 34c2-9 9-12 15-11-5 4-7 9-7 15z" fill="#e8913a"/>` : '';
+  const headStripeS = v.pat === 'tabby' ? `<g stroke="${D}" stroke-width="2.2" stroke-linecap="round" opacity=".85"><path d="M79 22v4.5M83.5 21v5.5M88 22v4.5"/></g>` : v.pat === 'calico' ? `<path d="M65 34c2-9 9-13 16-12-5 4-7 10-7 16z" fill="#e8913a"/>` : '';
+  const muz = v.pat === 'points' ? '#8b6d58' : L;
+  const whisk = (x, y, d) => `<g stroke="rgba(60,40,35,.5)" stroke-width=".85" stroke-linecap="round"><path d="M${x} ${y}l${13 * d}-3M${x} ${y + 2}l${13 * d} .6"/></g>`;
+  return `<svg viewBox="0 0 140 110" aria-hidden="true">
+  <g class="sp stand">
+    <ellipse class="shadow" cx="70" cy="104.5" rx="38" ry="3.4"/>
+    <g class="t1"><path d="M36 54Q27 49 22 39" stroke="${tail}" stroke-width="7.6" stroke-linecap="round" fill="none"/>
+      <g class="t2"><path d="M22 39Q18 31 22 24" stroke="${tail}" stroke-width="6.8" stroke-linecap="round" fill="none"/>
+        <g class="t3"><path d="M22 24Q24 16 30 13" stroke="${tail}" stroke-width="6" stroke-linecap="round" fill="none"/></g></g></g>
+    <g class="fh"><path d="M41 58C40 69 44 78 50 80l3-2c2-8 2-16-1-20z" fill="${D}"/><g class="low"><rect x="46.5" y="77" width="7" height="24" rx="3.5" fill="${D}"/><ellipse cx="51.5" cy="101" rx="5.6" ry="2.9" fill="${D}"/></g></g>
+    <g class="ff"><rect x="86.5" y="60" width="7.6" height="23" rx="3.8" fill="${D}"/><g class="low"><rect x="86.6" y="79" width="7.2" height="22" rx="3.6" fill="${D}"/><ellipse cx="91.8" cy="101" rx="5.6" ry="2.9" fill="${D}"/></g></g>
+    <g class="torso"><path class="ol" d="M36 56C34 44 50 39 66 41.5c14 1.5 26-2 34 4.5 8 6 6 20-2 24.5-10 5-28 4.5-42 4.5-12 0-18-8-20-19z" fill="${B}"/>
+      <path d="M52 70c12 6 32 6 44-1-6 6-26 8-42 5z" fill="${L}"/>${tabbyS}${calicoS}</g>
+    <g class="nh"><path class="ol" d="M33 57C31 69 37 80 46 82l4-3c2-9 0-19-4-24z" fill="${leg}"/><g class="low"><rect class="ol" x="42" y="78" width="8" height="23" rx="4" fill="${leg}"/><ellipse cx="47" cy="101.2" rx="6.2" ry="3.1" fill="${L}"/></g></g>
+    <g class="nf"><rect class="ol" x="91" y="60" width="8.6" height="23" rx="4.3" fill="${leg}"/><g class="low"><rect class="ol" x="91.2" y="79" width="8" height="22" rx="4" fill="${leg}"/><ellipse cx="96.7" cy="101.2" rx="6.2" ry="3.1" fill="${L}"/></g></g>
+    <g class="head">
+      <g class="ear"><path class="ol" d="M100 33Q100 20 104 13q6 6 9 12z" fill="${ear}"/><path d="M102.6 29q.4-8 2.4-12.5 3.5 4 5 8z" fill="${P}"/></g>
+      <g class="ear"><path class="ol" d="M116 23q5-7 11-11 2 9 1 19z" fill="${ear}"/><path d="M118.6 23.5q3.4-5 7-7.7 1.3 6.2.9 12.2z" fill="${P}"/></g>
+      <path class="ol" d="M97 41c-1-12 7-19 16-19 10 0 18 7 18 17 0 9-6 15-16 16-10 1-17-5-18-14z" fill="${B}"/>${headStripe}
+      <ellipse cx="121" cy="45.2" rx="8.4" ry="5.6" fill="${muz}"/>
+      <ellipse cx="106" cy="45.5" rx="3.6" ry="2.2" fill="${P}" opacity=".5"/>
+      ${eyeAlmond(109, 37, 3.9, v.iris)}${eyeAlmond(122, 36, 3.6, v.iris)}
+      <path d="M124.8 41.4h3.5l-1.75 2.2z" fill="#ee7d95"/>
+      <path class="mouth-n" d="M126.5 43.6q-1.4 2.6-4 1.8M126.5 43.6q1.2 2.4 3.4 1.6" stroke="#4a3330" stroke-width="1.1" fill="none" stroke-linecap="round"/>
+      ${whisk(128, 45, 1)}
+    </g>
+  </g>
+  <g class="sp sit">
+    <ellipse class="shadow" cx="74" cy="104.5" rx="34" ry="3.4"/>
+    <path d="M50 94C32 98 36 107 56 105c16-1 30-2 40-4" stroke="${tail}" stroke-width="7.4" stroke-linecap="round" fill="none"/>
+    <g class="stip"><path d="M95 101.2c4-.6 8-1.4 12-3.4" stroke="${tail}" stroke-width="6.6" stroke-linecap="round" fill="none"/></g>
+    <g class="chest">
+      <ellipse class="ol" cx="60" cy="84" rx="22" ry="20" fill="${B}"/>${tabbyT}${calicoT}
+      <rect x="74" y="66" width="8" height="36" rx="4" fill="${D}"/><ellipse cx="78.5" cy="101.6" rx="5.6" ry="3" fill="${D}"/>
+      <path class="ol" d="M46 98c-6-18 4-40 26-46 18-4 28 12 26 30-1 10-4 16-10 18z" fill="${B}"/>
+      <path d="M80 58c10 2 14 16 10 34-6 3-12-4-12-17 0-8 0-14 2-17z" fill="${L}"/>
+    </g>
+    <g class="snf"><rect class="ol" x="85" y="64" width="8.6" height="38" rx="4.3" fill="${leg}"/><ellipse cx="89.8" cy="101.6" rx="6.2" ry="3.2" fill="${L}"/></g>
+    <g class="head">
+      <g class="ear l"><path class="ol" d="M68 30Q67 17 71 10q7 6 11 12z" fill="${ear}"/><path d="M70.5 27q-.5-8 2-12.5 4 4 6.5 8z" fill="${P}"/></g>
+      <g class="ear r"><path class="ol" d="M90 22q5-7 12-11 1 9-1 19z" fill="${ear}"/><path d="M92.5 22.5q4-5 7.5-7.7.6 6.2-.4 12.2z" fill="${P}"/></g>
+      <path class="ol" d="M64 39c-1-12 8-19 19-19 12 0 21 7 21 19 0 10-8 17-20 17-12 0-19-6-20-17z" fill="${B}"/>${headStripeS}
+      <ellipse cx="85" cy="45.6" rx="9" ry="6" fill="${muz}"/>
+      <ellipse cx="72.5" cy="45.5" rx="3.8" ry="2.3" fill="${P}" opacity=".5"/><ellipse cx="97.5" cy="45.5" rx="3.6" ry="2.2" fill="${P}" opacity=".5"/>
+      ${eyeAlmond(77, 37, 4.4, v.iris)}${eyeAlmond(92, 37, 4.4, v.iris)}
+      <g class="eye-s"><circle cx="77" cy="38" r="6.4" fill="#1b1b24"/><circle cx="74.6" cy="35.6" r="2.4" fill="#fff"/><circle cx="79.3" cy="40.4" r="1.1" fill="#fff"/><path d="M72.2 41.8q4.8 3.2 9.6 0" stroke="#9fd3ff" stroke-width="1.3" fill="none"/>
+        <circle cx="92" cy="38" r="6.4" fill="#1b1b24"/><circle cx="89.6" cy="35.6" r="2.4" fill="#fff"/><circle cx="94.3" cy="40.4" r="1.1" fill="#fff"/><path d="M87.2 41.8q4.8 3.2 9.6 0" stroke="#9fd3ff" stroke-width="1.3" fill="none"/></g>
+      <path class="brows" d="M70.5 29.6 80 27.2M89 27.2l9.5 2.4" stroke="#3a2a22" stroke-width="1.8" stroke-linecap="round"/>
+      <g class="eye-h" stroke="#2a2026" stroke-width="2" fill="none" stroke-linecap="round"><path d="M73 38q4-5 8 0"/><path d="M88 38q4-5 8 0"/></g>
+      <path d="M83.2 41.8h3.6l-1.8 2.2z" fill="#ee7d95"/>
+      <path class="mouth-n" d="M85 44q-1.6 2.8-4.2 1.8M85 44q1.6 2.8 4.2 1.8" stroke="#4a3330" stroke-width="1.1" fill="none" stroke-linecap="round"/>
+      <path class="mouth-s" d="M80.6 49q2.2-2 4.4 0t4.4 0" stroke="#4a3330" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+      <path class="mouth-h" d="M81 46q4 5 8 0z" fill="#e9707f" stroke="#4a3330" stroke-width="1"/>
+      <ellipse class="tongue" cx="85.5" cy="48.4" rx="2.4" ry="3" fill="#f07a92"/>
+      ${whisk(93, 46, 1)}${whisk(77, 46, -1)}
+    </g>
   </g></svg>`;
 }
 
-/* ---------- synthesised sounds ---------- */
+/* ---------------- real recorded sounds ---------------- */
 const Sound = {
-  ctx: null, on: true, master: null,
+  on: true, ctx: null, master: null, bufs: {}, loading: null,
   ensure() {
     if (!this.on) return null;
     try {
-      if (!this.ctx) { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.master = this.ctx.createGain(); this.master.gain.value = .55; this.master.connect(this.ctx.destination); }
+      if (!this.ctx) { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.master = this.ctx.createGain(); this.master.gain.value = .8; this.master.connect(this.ctx.destination); }
       if (this.ctx.state === 'suspended') this.ctx.resume();
-      return this.ctx;
+      this.load(); return this.ctx;
     } catch { return null; }
   },
-  meow(pitch = 520, kind = 'meow') {
-    const c = this.ensure(); if (!c) return;
-    const t0 = c.currentTime + .01;
-    const prof = { meow: [rand(.45, .85), .9, 1.25, .72, .26], mew: [rand(.22, .34), 1.45, 1.7, 1.3, .2], mrrp: [rand(.25, .38), .8, 1.1, 1.05, .22], oops: [.42, 1.0, 1.0, 1.55, .26], sorry: [rand(.8, 1.0), 1.05, 1.1, .58, .17], happy: [.32, 1.2, 1.45, 1.1, .2] }[kind] || [.6, .9, 1.25, .72, .25];
-    const [dur, a, b, z, vol] = prof, p = pitch * rand(.92, 1.08);
-    const o = c.createOscillator(); o.type = 'sawtooth';
-    o.frequency.setValueAtTime(p * a, t0); o.frequency.linearRampToValueAtTime(p * b, t0 + dur * .35); o.frequency.exponentialRampToValueAtTime(p * z, t0 + dur);
-    const vib = c.createOscillator(), vg = c.createGain(); vib.frequency.value = rand(5, 7); vg.gain.value = p * .02; vib.connect(vg).connect(o.frequency);
-    const f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(); f1.type = f2.type = 'bandpass'; f1.Q.value = 5; f2.Q.value = 7;
-    f1.frequency.setValueAtTime(750, t0); f1.frequency.linearRampToValueAtTime(1300, t0 + dur * .4); f1.frequency.linearRampToValueAtTime(600, t0 + dur);
-    f2.frequency.setValueAtTime(1900, t0); f2.frequency.linearRampToValueAtTime(2500, t0 + dur * .4); f2.frequency.linearRampToValueAtTime(1100, t0 + dur);
-    const g = c.createGain(); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + .04); g.gain.linearRampToValueAtTime(vol * .7, t0 + dur * .7); g.gain.linearRampToValueAtTime(0, t0 + dur);
-    if (kind === 'mrrp') { const am = c.createOscillator(), ag = c.createGain(); am.type = 'square'; am.frequency.value = 26; ag.gain.value = vol * .5; am.connect(ag).connect(g.gain); am.start(t0); am.stop(t0 + dur); }
-    o.connect(f1); o.connect(f2); f1.connect(g); f2.connect(g); g.connect(this.master);
-    o.start(t0); vib.start(t0); o.stop(t0 + dur + .02); vib.stop(t0 + dur + .02);
+  load() {
+    if (this.loading || !this.ctx) return this.loading;
+    const files = { meow1: 'sounds/meow1.m4a', meow2: 'sounds/meow2.m4a', mew: 'sounds/mew5.m4a', purr: 'sounds/purr.wav' };
+    this.loading = Promise.all(Object.entries(files).map(async ([k, u]) => { try { const ab = await (await fetch(u)).arrayBuffer(); this.bufs[k] = await new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej)); } catch (e) { console.warn('cat sound', k, e); } }));
+    return this.loading;
   },
-  noise(dur) { const c = this.ctx, b = c.createBuffer(1, c.sampleRate * dur, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = c.createBufferSource(); s.buffer = b; return s; },
+  play(name, rate = 1, vol = .9) {
+    const c = this.ensure(), b = this.bufs[name]; if (!c || !b) return;
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = vol;
+    s.connect(g).connect(this.master); s.start();
+  },
+  meow(pitch, kind = 'any') { this.play(kind === 'any' ? pick(['meow1', 'meow2', 'mew', 'meow1']) : kind, pitch * rand(.96, 1.04)); },
   purr() {
-    const c = this.ensure(); if (!c) return () => {};
-    const s = this.noise(4); s.loop = true; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 320;
-    const g = c.createGain(); g.gain.value = 0; const am = c.createOscillator(), ag = c.createGain(); am.frequency.value = 24; ag.gain.value = .09; am.connect(ag).connect(g.gain);
-    const env = c.createGain(); env.gain.setValueAtTime(0, c.currentTime); env.gain.linearRampToValueAtTime(1, c.currentTime + .2);
-    s.connect(lp).connect(g).connect(env).connect(this.master); s.start(); am.start();
-    return () => { const t = c.currentTime; env.gain.cancelScheduledValues(t); env.gain.setValueAtTime(env.gain.value, t); env.gain.linearRampToValueAtTime(0, t + .25); s.stop(t + .3); am.stop(t + .3); };
+    const c = this.ensure(), b = this.bufs.purr; if (!c || !b) return () => {};
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; s.playbackRate.value = rand(.94, 1.04);
+    g.gain.setValueAtTime(0, c.currentTime); g.gain.linearRampToValueAtTime(.95, c.currentTime + .25);
+    s.connect(g).connect(this.master); s.start();
+    return () => { const t = c.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + .35); s.stop(t + .4); };
   },
-  scratch() {
+  noise(dur) { const c = this.ctx, b = c.createBuffer(1, Math.ceil(c.sampleRate * dur), c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = c.createBufferSource(); s.buffer = b; return s; },
+  scratch() { // claws on fabric (an effect, not a voice)
     const c = this.ensure(); if (!c) return;
-    for (let i = 0; i < 6; i++) { const t = c.currentTime + i * .13, s = this.noise(.06), bp = c.createBiquadFilter(), g = c.createGain(); bp.type = 'bandpass'; bp.frequency.value = rand(2500, 4200); bp.Q.value = 1.2; g.gain.setValueAtTime(.07, t); g.gain.exponentialRampToValueAtTime(.001, t + .06); s.connect(bp).connect(g).connect(this.master); s.start(t); }
+    for (let i = 0; i < 7; i++) { const t = c.currentTime + i * .12, s = this.noise(.07), bp = c.createBiquadFilter(), g = c.createGain(); bp.type = 'bandpass'; bp.frequency.value = rand(2600, 4400); bp.Q.value = 1.1; g.gain.setValueAtTime(.06, t); g.gain.exponentialRampToValueAtTime(.001, t + .07); s.connect(bp).connect(g).connect(this.master); s.start(t); }
   },
-  poof() {
-    const c = this.ensure(); if (!c) return; const t = c.currentTime, s = this.noise(.5), bp = c.createBiquadFilter(), g = c.createGain();
-    bp.type = 'bandpass'; bp.frequency.setValueAtTime(600, t); bp.frequency.exponentialRampToValueAtTime(5000, t + .45); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.16, t + .05); g.gain.exponentialRampToValueAtTime(.001, t + .5);
+  poof() { // soft whoosh with a sparkle for the magical smoke
+    const c = this.ensure(); if (!c) return; const t = c.currentTime, s = this.noise(.9), bp = c.createBiquadFilter(), g = c.createGain();
+    bp.type = 'bandpass'; bp.frequency.setValueAtTime(500, t); bp.frequency.exponentialRampToValueAtTime(3800, t + .7); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.12, t + .12); g.gain.exponentialRampToValueAtTime(.001, t + .9);
     s.connect(bp).connect(g).connect(this.master); s.start(t);
-    const o = c.createOscillator(), og = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(900, t + .1); o.frequency.exponentialRampToValueAtTime(2400, t + .5); og.gain.setValueAtTime(.0001, t + .1); og.gain.exponentialRampToValueAtTime(.06, t + .2); og.gain.exponentialRampToValueAtTime(.001, t + .6); o.connect(og).connect(this.master); o.start(t + .1); o.stop(t + .62);
-  }
+    [1318, 1760, 2093, 2637].forEach((f, i) => { const o = c.createOscillator(), og = c.createGain(), tt = t + .55 + i * .07; o.type = 'sine'; o.frequency.value = f; og.gain.setValueAtTime(.0001, tt); og.gain.exponentialRampToValueAtTime(.035, tt + .02); og.gain.exponentialRampToValueAtTime(.0001, tt + .5); o.connect(og).connect(this.master); o.start(tt); o.stop(tt + .52); });
+  },
+  thud() { const c = this.ensure(); if (!c) return; const t = c.currentTime + .05, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(50, t + .25); g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + .3); o.connect(g).connect(this.master); o.start(t); o.stop(t + .32); }
 };
 
-/* ---------- engine ---------- */
-let layer = null, cats = [], enabled = false, hooks = { t: k => k, playIcon: () => {} }, knocked = null, marks = [];
+/* ---------------- engine ---------------- */
+let layer = null, cats = [], hooks = { t: k => k, playIcon: () => {} }, knocked = null, marks = [], maxCats = 0, joinTimer = null, enabled = false;
 const busy = () => document.hidden || !!document.querySelector('.sheet.on, .dlg') || !document.querySelector('#viewer')?.classList.contains('hide');
-const bounds = () => { const tab = document.querySelector('.tabbar'), tb = tab ? tab.getBoundingClientRect().top : innerHeight; return { x0: 52, x1: innerWidth - 52, y0: scrollY + 130, y1: scrollY + Math.min(innerHeight, tb) - 8 }; };
-const docRect = el => { const r = el.getBoundingClientRect(); return { left: r.left + scrollX, top: r.top + scrollY, right: r.right + scrollX, bottom: r.bottom + scrollY, width: r.width, height: r.height, vtop: r.top, vbottom: r.bottom }; };
-function visibleTargets(sel) {
-  const tb = document.querySelector('.tabbar')?.getBoundingClientRect().top ?? innerHeight;
-  return [...document.querySelectorAll(sel)].filter(el => {
-    if (el.closest('.sheet,.tabbar,.top,.cat,.fall-clone,.viewer') || el.style.visibility === 'hidden' || el === knocked?.el) return false;
-    const r = el.getBoundingClientRect(); return r.width > 30 && r.height > 18 && r.top > 70 && r.bottom < tb - 4 && r.left >= 0 && r.right <= innerWidth;
+const tabTop = () => document.querySelector('.tabbar')?.getBoundingClientRect().top ?? innerHeight;
+const bounds = () => ({ x0: W / 2 + 4, x1: innerWidth - W / 2 - 4, y0: scrollY + 120, y1: scrollY + Math.min(innerHeight, tabTop()) - 6 });
+const docRect = el => { const r = el.getBoundingClientRect(); return { left: r.left + scrollX, top: r.top + scrollY, right: r.right + scrollX, bottom: r.bottom + scrollY, width: r.width, height: r.height, cx: r.left + scrollX + r.width / 2, cy: r.top + scrollY + r.height / 2 }; };
+function candidates(forPush) {
+  return [...document.querySelectorAll(TARGETS)].filter(el => {
+    if (el.closest('.sheet,.cat,.fall-clone,.viewer,.dlg,.cats') || el.style.visibility === 'hidden' || (knocked && (knocked.el === el || knocked.el.contains(el) || el.contains(knocked.el)))) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 24 || r.height < 16 || r.bottom <= 60 || r.top >= innerHeight || r.right < 0 || r.left > innerWidth) return false;
+    if (forPush && r.top < 0) return false;
+    return true;
   });
 }
 
 class Cat {
-  constructor(v, i) {
-    this.v = v; this.pitch = rand(420, 700); this.x = -60; this.y = 0; this.left = false; this.base = 'sit'; this.over = null; this.hold = false; this.alive = true;
-    this.el = document.createElement('div'); this.el.className = 'cat sit'; this.el.innerHTML = catSVG(v); layer.append(this.el);
-    const b = bounds(); this.x = i % 2 ? b.x1 + 70 : b.x0 - 70; this.y = rand(b.y0 + 60, b.y1); this.left = !!(i % 2); this.draw(); this.bindPet();
-    this.loop();
+  constructor(v) {
+    this.v = v; this.pitch = rand(.9, 1.16); this.left = false; this.pose = 'sit'; this.face = ''; this.hold = false; this.alive = true; this.away = false; this.born = Date.now();
+    this.el = document.createElement('div'); this.el.innerHTML = catSVG(v); layer.append(this.el);
+    this.enterFromEdge(); this.setPose('walk'); this.bind(); this.loop();
   }
-  draw() { this.el.style.transform = `translate(${this.x - W / 2}px,${this.y - FEET}px)`; this.el.classList.toggle('left', this.left); }
-  pose(p) { this.base = p; this.apply(); }
-  apply() { const p = this.over || this.base; this.el.className = `cat ${p}${this.left ? ' left' : ''}`; }
-  async waitFree() { while (this.alive && (this.hold || busy())) await sleep(250); }
-  async moveTo(tx, ty) {
+  enterFromEdge() { const b = bounds(); this.left = Math.random() < .5; this.x = this.left ? innerWidth + W : -W; this.y = rand(b.y0 + 40, b.y1); this.draw(); }
+  draw() { this.el.style.transform = `translate(${this.x - W / 2}px,${this.y - FEET}px)`; }
+  setPose(p) { this.pose = p; this.paint(); }
+  setFace(f) { this.face = f; this.paint(); }
+  paint() {
+    const sit = ['sit', 'groom', 'bat', 'sorry'].includes(this.pose) || this.face === 'happy';
+    this.el.className = `cat ${sit ? 'is-sit' : 'is-stand'} ${this.pose}${this.face ? ' f-' + this.face : ''}${this.pose === 'groom' ? ' f-lick' : ''}${this.left ? ' left' : ''}`;
+  }
+  async waitFree() { while (this.alive && (this.hold || busy())) await sleep(200); }
+  async moveTo(tx, ty, { run = false, jumpOK = true } = {}) {
     if (!this.alive) return;
-    const dx = tx - this.x, dy = ty - this.y, dist = Math.hypot(dx, dy); if (dist < 3) return;
-    this.left = dx < 0; const jump = Math.abs(dy) > 46;
-    this.pose(jump ? 'crouch' : 'walk'); if (jump) await sleep(260); if (jump) this.pose('jump');
-    const sx = this.x, sy = this.y, dur = jump ? Math.min(900, Math.max(450, dist * 1.4)) : dist / .09, arc = jump ? 50 + Math.abs(dy) * .25 : 0;
+    const dx = tx - this.x, dy = ty - this.y, dist = Math.hypot(dx, dy); if (dist < 2) return;
+    if (Math.abs(dx) > 2) this.left = dx < 0;
+    const jump = jumpOK && Math.abs(dy) > 40;
+    if (jump) { this.setPose('crouch'); await sleep(run ? 120 : 380); this.setPose('jump'); } else this.setPose(run ? 'run' : 'walk');
+    const sx = this.x, sy = this.y, speed = run ? .42 : .095, dur = jump ? Math.min(800, Math.max(380, dist * 1.25)) : dist / speed, arc = jump ? 30 + Math.abs(dy) * .3 : 0;
     let t = 0, last = performance.now();
     await new Promise(res => {
       const step = now => {
         if (!this.alive) return res();
-        const dt = now - last; last = now; if (!(this.hold || busy())) t += dt;
+        const dt = Math.min(50, now - last); last = now; if (!(this.hold || busy())) t += dt;
         const p = Math.min(1, t / dur);
         this.x = sx + dx * p; this.y = sy + dy * p - (jump ? arc * 4 * p * (1 - p) : 0); this.draw();
         if (p < 1) requestAnimationFrame(step); else res();
       };
       requestAnimationFrame(step);
     });
-    this.pose('sit');
+    if (jump) { this.setPose('crouch'); await sleep(120); }
+    this.setPose('sit');
   }
-  say(text, kind = 'meow') {
+  say(text, kind = 'any') {
     if (Sound.on) Sound.meow(this.pitch, kind);
     const b = document.createElement('div'); b.className = 'meow'; b.textContent = text;
-    b.style.left = (this.x - 16) + 'px'; b.style.top = (this.y - FEET - 30) + 'px'; layer.append(b); setTimeout(() => b.remove(), 1750);
+    b.style.left = (this.x - 18) + 'px'; b.style.top = (this.y - FEET - 26) + 'px'; layer.append(b); setTimeout(() => b.remove(), 1750);
   }
   hearts(n = 3) {
     for (let i = 0; i < n; i++) setTimeout(() => {
       const h = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); h.setAttribute('viewBox', '0 0 24 24'); h.setAttribute('class', 'heart');
       h.innerHTML = '<path d="M12 21s-7.5-4.6-9.6-9.4C.9 8 3.2 4 7 4c2.1 0 3.6 1.1 5 3 1.4-1.9 2.9-3 5-3 3.8 0 6.1 4 4.6 7.6C19.5 16.4 12 21 12 21z" fill="#ff6b8b"/>';
-      h.style.left = (this.x + rand(-18, 14)) + 'px'; h.style.top = (this.y - FEET + rand(0, 16)) + 'px'; h.style.setProperty('--dx', rand(-16, 16) + 'px'); layer.append(h); setTimeout(() => h.remove(), 1150);
-    }, i * 140);
+      h.style.left = (this.x + rand(-16, 16)) + 'px'; h.style.top = (this.y - FEET + rand(4, 18)) + 'px'; h.style.setProperty('--dx', rand(-16, 16) + 'px'); layer.append(h); setTimeout(() => h.remove(), 1150);
+    }, i * 150);
   }
-  bindPet() {
-    let down = null, moved = 0, stopPurr = null, lastX = 0, lastY = 0, hoverMoved = 0;
-    const startPet = () => { if (this.over === 'happy') return; this.hold = true; this.over = 'happy'; this.apply(); this.hearts(2); if (Sound.on) stopPurr = Sound.purr(); };
-    const endPet = () => { if (stopPurr) { stopPurr(); stopPurr = null; } setTimeout(() => { if (this.over === 'happy') { this.over = null; this.apply(); } this.hold = false; }, 500); };
-    this.el.addEventListener('pointerdown', e => { e.stopPropagation(); Sound.ensure(); down = { x: e.clientX, y: e.clientY }; moved = 0; lastX = e.clientX; lastY = e.clientY; this.el.setPointerCapture(e.pointerId); });
+  /* ---- interaction: tap = runs off, stroke = purr; sorry cat: tap or stroke = magical smoke ---- */
+  bind() {
+    let down = null, moved = 0, lx = 0, ly = 0, hover = 0, stop = null, hv;
+    const startPet = () => { if (this.face === 'happy' || this.away) return; this.hold = true; this.setFace('happy'); this.hearts(2); if (Sound.on) stop = Sound.purr(); };
+    const endPet = () => { if (stop) { stop(); stop = null; } setTimeout(() => { if (this.face === 'happy') this.setFace(''); this.hold = false; }, 450); };
+    this.el.addEventListener('pointerdown', e => { e.stopPropagation(); Sound.ensure(); down = true; moved = 0; lx = e.clientX; ly = e.clientY; this.el.setPointerCapture(e.pointerId); });
     this.el.addEventListener('pointermove', e => {
-      const d = Math.hypot(e.clientX - lastX, e.clientY - lastY); lastX = e.clientX; lastY = e.clientY;
-      if (down) { moved += d; if (moved > 24) { if (this.sorry) return this.forgive(); startPet(); if (Math.random() < .08) this.hearts(1); } }
-      else if (e.pointerType === 'mouse') { hoverMoved += d; if (hoverMoved > 160) { hoverMoved = 0; if (this.sorry) return this.forgive(); startPet(); clearTimeout(this._hv); this._hv = setTimeout(endPet, 700); } }
+      const d = Math.hypot(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY;
+      if (down) { moved += d; if (moved > 22) { if (this.sorry) return this.forgive(); startPet(); if (Math.random() < .06) this.hearts(1); } }
+      else if (e.pointerType === 'mouse') { hover += d; if (hover > 150) { hover = 0; if (this.sorry) return this.forgive(); startPet(); clearTimeout(hv); hv = setTimeout(endPet, 650); } }
     });
-    const up = () => {
-      if (!down) return; const tap = moved < 24; down = null;
-      if (this.sorry) return this.forgive();
-      if (tap) { this.say(pick(hooks.t('catMeows').split('|')), pick(['meow', 'mew', 'mrrp', 'happy'])); this.hearts(2); this.hop(); }
-      endPet();
-    };
+    const up = () => { if (!down) return; down = null; if (this.sorry) return this.forgive(); if (moved <= 22) this.flee(); else endPet(); };
     this.el.addEventListener('pointerup', up); this.el.addEventListener('pointercancel', up);
   }
-  async hop() { if (this.hold || !['sit', 'groom'].includes(this.base)) return; const y0 = this.y; this.hold = true; this.pose('jump'); for (let i = 0; i <= 10; i++) { this.y = y0 - 22 * Math.sin(Math.PI * i / 10); this.draw(); await sleep(22); } this.y = y0; this.draw(); this.pose('sit'); this.hold = false; }
-  async forgive() {
-    if (!this.sorry || this.forgiving) return; this.forgiving = true;
-    const k = knocked; mist(this.x, this.y - 34); if (Sound.on) Sound.poof();
-    this.el.animate([{ opacity: 1, transform: this.el.style.transform + ' scale(1)' }, { opacity: 0, transform: this.el.style.transform + ' scale(.3)' }], { duration: 320, fill: 'forwards' });
-    await sleep(850);
-    if (k?.el) { k.el.style.visibility = ''; if (k.el.isConnected) { k.el.classList.remove('cat-restored'); void k.el.offsetWidth; k.el.classList.add('cat-restored'); setTimeout(() => k.el.classList.remove('cat-restored'), 600); } }
-    if (knocked === k) knocked = null;
-    this.sorry = false; this.forgiving = false; this.over = null;
-    this.el.getAnimations().forEach(a => a.cancel());
-    this.el.style.opacity = '0'; await sleep(rand(3500, 7000)); if (!this.alive) return;
-    const b = bounds(); this.left = Math.random() < .5; this.x = this.left ? b.x1 + 70 : b.x0 - 70; this.y = rand(b.y0 + 60, b.y1); this.draw(); this.el.style.opacity = '';
-    this._resume?.();
+  async flee() {
+    if (this.away || this.sorry) return;
+    this.away = true; this.hold = false; this._abort = true;
+    if (Sound.on) Sound.meow(this.pitch * 1.25, 'meow2');
+    this.setFace(''); this.setPose('startle');
+    const y0 = this.y; for (let i = 0; i <= 8; i++) { this.y = y0 - 18 * Math.sin(Math.PI * i / 8); this.draw(); await sleep(22); } this.y = y0; this.draw();
+    const goLeft = this.x < innerWidth / 2; this.left = goLeft;
+    await this.moveTo(goLeft ? -W : innerWidth + W, this.y, { run: true, jumpOK: false });
+    this.el.style.opacity = '0'; await sleep(rand(20000, 45000)); if (!this.alive) return;
+    this.el.style.opacity = ''; this.enterFromEdge(); this.away = false; this._abort = false;
   }
-  async loop() {
-    await sleep(rand(300, 1500));
-    while (this.alive) {
-      await this.waitFree(); if (!this.alive) break;
-      const b = bounds();
-      // came off-screen through scrolling: walk back in from the side
-      if (this.y < b.y0 - 40 || this.y > b.y1 + 40) { this.x = this.x < innerWidth / 2 ? b.x0 - 70 : b.x1 + 70; this.y = rand(b.y0 + 40, b.y1); this.draw(); }
-      if (this.x < b.x0 - 10 || this.x > b.x1 + 10) await this.moveTo(Math.min(b.x1, Math.max(b.x0, this.x)) + (this.x < b.x0 ? rand(20, 120) : -rand(20, 120)), this.y);
-      const r = Math.random(), canPush = !knocked && cats.indexOf(this) >= 0;
-      try {
-        if (r < .26) await this.wander();
-        else if (r < .44) await this.play();
-        else if (r < .56) await this.scratch();
-        else if (r < .66) { this.pose(pick(['sit', 'groom'])); await sleep(rand(1800, 3800)); }
-        else if (r < .74) { this.say(pick(hooks.t('catMeows').split('|')), pick(['meow', 'mew', 'mrrp'])); await sleep(rand(900, 1800)); }
-        else if (r < .84 && canPush) await this.push();
-        else { this.pose('sit'); await sleep(rand(2200, 5000)); }
-      } catch (e) { console.warn('cat', e); await sleep(1000); }
-      await sleep(rand(400, 1400));
-    }
+  /* ---- precise contact: the forepaw lands on the element's edge ---- */
+  placeFor(el) {
+    const r = docRect(el), b = bounds();
+    const tryX = side => side === 'L' ? r.left + 5 - REACH.x : r.right - 5 + REACH.x;
+    let side = this.x < r.cx ? 'L' : 'R', x = tryX(side);
+    if (x < b.x0 || x > b.x1) { side = side === 'L' ? 'R' : 'L'; x = tryX(side); }
+    if (x < b.x0 || x > b.x1) { side = 'L'; x = Math.max(b.x0, Math.min(b.x1, r.left + W / 2 + 8)); } // wide element: stand on it, paw on it
+    const y = Math.min(b.y1, Math.max(b.y0, r.bottom));
+    return { x, y, faceLeft: side === 'R', r, contact: { x: x + (side === 'R' ? -REACH.x : REACH.x), y: y + REACH.y } };
   }
-  async wander() { const b = bounds(); await this.moveTo(rand(b.x0, b.x1), rand(b.y0 + 30, b.y1)); this.pose(Math.random() < .5 ? 'sit' : 'groom'); await sleep(rand(1200, 2600)); }
-  async goBeside(el) {
-    const r = docRect(el), b = bounds(), side = this.x < r.left + r.width / 2 ? -1 : 1;
-    const tx = Math.min(b.x1, Math.max(b.x0, side < 0 ? r.left - 26 : r.right + 26)), ty = Math.min(b.y1, Math.max(b.y0, r.bottom));
-    await this.moveTo(tx, ty); this.left = side > 0; this.draw(); this.apply(); return r;
-  }
+  pawTap(c) { const p = document.createElement('div'); p.className = 'pawtap'; p.style.left = c.x + 'px'; p.style.top = c.y + 'px'; layer.append(p); setTimeout(() => p.remove(), 480); }
   async play() {
-    const el = pick(visibleTargets(PLAY_SEL)); if (!el) return this.wander();
-    await this.goBeside(el); await this.waitFree(); if (!el.isConnected) return;
-    this.pose('crouch'); await sleep(rand(400, 900)); this.pose('bat');
-    for (let i = 0; i < 3; i++) { el.classList.remove('cat-bumped'); void el.offsetWidth; el.classList.add('cat-bumped'); const ic = el.querySelector('.ic'); if (ic) hooks.playIcon(ic); await sleep(420); }
-    el.classList.remove('cat-bumped'); if (Math.random() < .5) this.say(pick(hooks.t('catMeows').split('|')), 'mrrp');
-    this.pose('sit'); await sleep(rand(600, 1400));
+    const el = pick(candidates(false)); if (!el) return this.wander();
+    const pl = this.placeFor(el); await this.moveTo(pl.x, pl.y); if (this._abort) return;
+    this.left = pl.faceLeft; this.setPose('crouch'); await sleep(rand(450, 900)); await this.waitFree(); if (!el.isConnected || this._abort) return;
+    this.setPose('bat'); const dir = pl.faceLeft ? -1 : 1;
+    for (let i = 0; i < 3; i++) {
+      await sleep(190); this.pawTap(this.placeFor(el).contact);
+      el.animate([{ transform: 'none' }, { transform: `translateX(${dir * 6}px) rotate(${dir * 1.6}deg)` }, { transform: `translateX(${dir * -2}px) rotate(${dir * -.6}deg)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.3,.7,.4,1.4)' });
+      const ic = el.querySelector('.ic'); if (ic) hooks.playIcon(ic); await sleep(370);
+    }
+    if (Math.random() < .45) this.say(pick(hooks.t('catMeows').split('|')), 'meow2');
+    this.setPose('sit'); await sleep(rand(700, 1600));
   }
   async scratch() {
-    const b = bounds(), el = Math.random() < .6 ? pick(visibleTargets(PLAY_SEL)) : null;
-    if (el) await this.goBeside(el); else await this.moveTo(rand(b.x0, b.x1), rand(b.y0 + 30, b.y1));
-    await this.waitFree(); this.pose('scratch'); if (Sound.on) Sound.scratch();
-    await sleep(900); scratchMark(this.x + (this.left ? -34 : 34), this.y - 56, this.left); await sleep(500); this.pose('sit'); await sleep(rand(500, 1200));
+    const el = Math.random() < .75 ? pick(candidates(false)) : null; let mark;
+    if (el) { const pl = this.placeFor(el); await this.moveTo(pl.x, pl.y); this.left = pl.faceLeft; mark = { x: pl.contact.x, y: pl.contact.y - 24 }; }
+    else { const b = bounds(); await this.moveTo(rand(b.x0, b.x1), rand(b.y0 + 40, b.y1)); mark = { x: this.x + (this.left ? -30 : 30), y: this.y - 48 }; }
+    if (this._abort) return; await this.waitFree(); this.setPose('scratch'); if (Sound.on) Sound.scratch();
+    await sleep(850); scratchMark(mark.x, mark.y, this.left); await sleep(450); this.setPose('sit'); await sleep(rand(500, 1200));
   }
+  async wander() { const b = bounds(); await this.moveTo(rand(b.x0, b.x1), rand(b.y0 + 30, b.y1)); if (this._abort) return; this.setPose(pick(['sit', 'sit', 'groom'])); await sleep(rand(1400, 3200)); }
+  /* ---- push it off the screen, then own up to it ---- */
   async push() {
-    const el = pick(visibleTargets(PUSH_SEL)); if (!el || knocked) return this.play();
+    const el = pick(candidates(true)); if (!el || knocked) return this.play();
     knocked = { el, cat: this };
-    const r = await this.goBeside(el); await this.waitFree();
-    if (!el.isConnected || el.getBoundingClientRect().bottom > innerHeight) { knocked = null; return; }
-    this.pose('push');
-    await el.animate([{ transform: 'none' }, { transform: `rotate(${this.left ? -3 : 3}deg) translateX(${this.left ? -4 : 4}px)` }, { transform: 'none' }, { transform: `rotate(${this.left ? -5 : 5}deg) translateX(${this.left ? -8 : 8}px)` }], { duration: 700, easing: 'ease-in-out' }).finished.catch(() => {});
-    // fall: a fixed-position clone tumbles off-screen while the original keeps its space, invisible
-    const vr = el.getBoundingClientRect(), clone = el.cloneNode(true), cs = getComputedStyle(el);
-    clone.classList.add('fall-clone'); Object.assign(clone.style, { left: vr.left + 'px', top: vr.top + 'px', width: vr.width + 'px', height: vr.height + 'px', color: cs.color, background: cs.backgroundColor === 'rgba(0, 0, 0, 0)' ? '' : cs.backgroundColor, borderRadius: cs.borderRadius, fontSize: cs.fontSize, fontFamily: cs.fontFamily, fontWeight: cs.fontWeight });
+    const pl = this.placeFor(el); await this.moveTo(pl.x, pl.y); await this.waitFree();
+    if (this._abort || !el.isConnected) { if (knocked?.cat === this) knocked = null; return; }
+    this.left = pl.faceLeft; this.setPose('push'); const dir = pl.faceLeft ? -1 : 1;
+    this.pawTap(pl.contact);
+    await el.animate([{ transform: 'none' }, { transform: `translateX(${dir * 5}px)` }, { transform: `translateX(${dir * 3}px)` }, { transform: `translateX(${dir * 11}px) rotate(${dir}deg)` }, { transform: `translateX(${dir * 9}px) rotate(${dir}deg)` }, { transform: `translateX(${dir * 18}px) rotate(${dir * 2.5}deg)` }], { duration: 900, easing: 'ease-in-out', fill: 'forwards' }).finished.catch(() => {});
+    if (this._abort) { el.getAnimations().forEach(a => a.cancel()); knocked = null; return; }
+    const vr = el.getBoundingClientRect(), cs = getComputedStyle(el), clone = el.cloneNode(true);
+    el.getAnimations().forEach(a => a.cancel());
+    clone.classList.add('fall-clone');
+    Object.assign(clone.style, { left: vr.left + 'px', top: vr.top + 'px', width: vr.width + 'px', height: vr.height + 'px', color: cs.color, backgroundColor: cs.backgroundColor, backgroundImage: cs.backgroundImage, borderRadius: cs.borderRadius, boxShadow: cs.boxShadow, border: cs.border, font: cs.font, padding: cs.padding, display: cs.display === 'inline' ? 'inline-block' : cs.display, transformOrigin: dir > 0 ? '100% 100%' : '0 100%' });
     document.body.append(clone); el.style.visibility = 'hidden';
-    if (Sound.on) Sound.meow(this.pitch, 'oops');
-    const dir = this.left ? -1 : 1;
-    clone.animate([{ transform: 'translate(0,0) rotate(0)' }, { transform: `translate(${dir * 30}px,-18px) rotate(${dir * 8}deg)`, offset: .18 }, { transform: `translate(${dir * 90}px,${innerHeight - vr.top + 160}px) rotate(${dir * 48}deg)` }], { duration: 1150, easing: 'cubic-bezier(.45,0,.85,.55)', fill: 'forwards' }).finished.then(() => clone.remove()).catch(() => clone.remove());
-    await sleep(380);
-    // jump into the empty spot and look sorry
-    const rr = docRect(el);
-    await this.moveTo(rr.left + rr.width / 2, Math.min(rr.bottom, rr.top + rr.height / 2 + H / 2));
-    this.left = !this.left; this.draw(); this.sorry = true; this.over = 'sorry'; this.apply();
-    await sleep(500); this.say(hooks.t('catSorry'), 'sorry');
+    const fall = innerHeight - vr.top + 220;
+    clone.animate([
+      { transform: 'translate(0,0) rotate(0)' },
+      { transform: `translate(${dir * 10}px,2px) rotate(${dir * 16}deg)`, offset: .22 },
+      { transform: `translate(${dir * 40}px,${fall * .3}px) rotate(${dir * 50}deg)`, offset: .55 },
+      { transform: `translate(${dir * 80}px,${fall}px) rotate(${dir * 95}deg)` }
+    ], { duration: 1300, easing: 'cubic-bezier(.5,0,.75,.4)', fill: 'forwards' }).finished.then(() => clone.remove()).catch(() => clone.remove());
+    setTimeout(() => Sound.on && Sound.thud(), 1150);
+    await sleep(420); if (Sound.on) Sound.meow(this.pitch * 1.18, 'meow2');
+    const r = docRect(el), b = bounds();
+    const ty = r.height > 70 ? r.cy + 38 : r.bottom;
+    await this.moveTo(Math.max(b.x0, Math.min(b.x1, r.cx)), Math.max(b.y0, Math.min(b.y1 + 200, ty)));
+    this.sorry = true; this.setPose('sorry'); this.setFace('sorry');
+    await sleep(450); this.say(hooks.t('catSorry'), 'mew');
+    this._sorryNag = setInterval(() => { if (this.sorry && !busy() && Math.random() < .5) this.say(hooks.t('catSorry'), 'mew'); }, 14000);
     await new Promise(res => { this._resume = res; });
   }
-  remove() { this.alive = false; this._resume?.(); this.el.remove(); }
+  async forgive() {
+    if (!this.sorry || this.forgiving) return; this.forgiving = true; clearInterval(this._sorryNag);
+    const k = knocked, el = k?.cat === this ? k.el : null;
+    const r = el && el.isConnected ? docRect(el) : { left: this.x - 50, top: this.y - 80, width: 100, height: 80 };
+    if (Sound.on) Sound.poof();
+    smoke(r);
+    await sleep(560);                       // smoke now fully covers the spot
+    this.el.style.opacity = '0';            // the cat vanishes under it
+    if (el) el.style.visibility = '';       // the element is back, still hidden by the smoke
+    if (knocked === k) knocked = null;
+    await sleep(1500);                      // the smoke clears and unveils the element
+    this.sorry = false; this.forgiving = false; this.setFace(''); this.setPose('sit');
+    await sleep(rand(6000, 12000)); if (!this.alive) return;
+    this.enterFromEdge(); this.el.style.opacity = ''; this._resume?.();
+  }
+  async loop() {
+    const b0 = bounds(); await this.moveTo(this.left ? b0.x1 - rand(20, 140) : b0.x0 + rand(20, 140), this.y);
+    this.say(pick(hooks.t('catMeows').split('|')));
+    while (this.alive) {
+      await this.waitFree(); while (this.away && this.alive) await sleep(500); if (!this.alive) break;
+      this._abort = false;
+      const b = bounds();
+      if (this.y < b.y0 - 60 || this.y > b.y1 + 60) { this.enterFromEdge(); await this.moveTo(this.left ? b.x1 - 60 : b.x0 + 60, this.y); }
+      const r = Math.random(), veteran = Date.now() - this.born > 20000, nx = this._next; this._next = null;
+      try {
+        if (nx && typeof this[nx] === 'function') await this[nx]();
+        else if (r < .24) await this.wander();
+        else if (r < .5) await this.play();
+        else if (r < .62) await this.scratch();
+        else if (r < .74) { this.setPose(pick(['sit', 'groom'])); await sleep(rand(1800, 4000)); }
+        else if (r < .82) { this.setPose('sit'); this.say(pick(hooks.t('catMeows').split('|'))); await sleep(rand(1000, 2000)); }
+        else if (r < .93 && veteran && !knocked) await this.push();
+        else { this.setPose('sit'); await sleep(rand(2500, 5000)); }
+      } catch (e) { console.warn('cat', e); await sleep(1000); }
+      await sleep(rand(300, 1200));
+    }
+  }
+  remove() { this.alive = false; clearInterval(this._sorryNag); this._resume?.(); this.el.remove(); }
 }
-function mist(x, y) {
-  const m = document.createElement('div'); m.className = 'mist'; m.style.left = x + 'px'; m.style.top = y + 'px';
+
+function smoke(r) {
+  const s = document.createElement('div'); s.className = 'smoke';
+  const pad = 26; Object.assign(s.style, { left: (r.left - pad) + 'px', top: (r.top - pad) + 'px', width: (r.width + pad * 2) + 'px', height: (r.height + pad * 2) + 'px' });
+  const w = r.width + pad * 2, h = r.height + pad * 2, size = Math.max(56, Math.min(150, Math.sqrt(w * h) / 2.1));
+  const cols = Math.max(2, Math.ceil(w / (size * .55))), rows = Math.max(2, Math.ceil(h / (size * .55)));
   let html = '';
-  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, d = rand(26, 52); html += `<i style="--x:${Math.cos(a) * d}px;--y:${Math.sin(a) * d - 10}px;--s:${rand(22, 40)}px;--d:${rand(0, .12)}s"></i>`; }
-  for (let i = 0; i < 7; i++) { const a = rand(0, Math.PI * 2), d = rand(30, 64); html += `<b style="--x:${Math.cos(a) * d}px;--y:${Math.sin(a) * d - 16}px;--d:${rand(.05, .3)}s"></b>`; }
-  m.innerHTML = html; layer.append(m); setTimeout(() => m.remove(), 1400);
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+    const x = (i + .5) / cols * w + rand(-8, 8), y = (j + .5) / rows * h + rand(-8, 8);
+    html += `<i style="--x:${x}px;--y:${y}px;--s:${size * rand(.85, 1.25)}px;--d:${rand(0, .18)}s;--r:${rand(-40, 40)}deg;--dx:${(x - w / 2) * .5}px;--dy:${(y - h / 2) * .4 - rand(20, 50)}px"></i>`;
+  }
+  for (let k = 0; k < Math.min(26, 8 + cols * rows / 2); k++) html += `<b style="--x:${rand(0, w)}px;--y:${rand(0, h)}px;--d:${rand(.2, 1.3)}s"></b>`;
+  s.innerHTML = html; layer.append(s); setTimeout(() => s.remove(), 2800);
 }
 function scratchMark(x, y, flip) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 46 40'); s.setAttribute('class', 'scratchmark');
@@ -265,24 +349,31 @@ function scratchMark(x, y, flip) {
   s.style.rotate = rand(-14, 14) + 'deg'; layer.append(s); marks.push(s);
   setTimeout(() => { s.style.opacity = '0'; setTimeout(() => { s.remove(); marks = marks.filter(m => m !== s); }, 1500); }, rand(5000, 8000));
 }
+function addCat() {
+  if (!enabled || cats.length >= maxCats) return;
+  const used = new Set(cats.map(c => c.v)); cats.push(new Cat(pick(VARIANTS.filter(v => !used.has(v))))); scheduleJoin();
+}
+function scheduleJoin() { clearTimeout(joinTimer); if (enabled && cats.length < maxCats) joinTimer = setTimeout(addCat, rand(35000, 80000)); }
 
 export const Cats = {
   init(h) { hooks = { ...hooks, ...h }; },
   set({ on, sound, count }) {
-    Sound.on = !!sound; if (on) Sound.ensure();
-    const want = on ? Math.max(1, Math.min(3, count || 1)) : 0;
-    if (want && !layer) { layer = document.createElement('div'); layer.className = 'cats'; document.body.append(layer); }
-    if (!want) {
+    Sound.on = !!sound; if (on && sound) Sound.ensure();
+    maxCats = on ? Math.max(1, Math.min(3, count || 1)) : 0;
+    if (!on) {
+      enabled = false; clearTimeout(joinTimer);
       if (knocked?.el) knocked.el.style.visibility = ''; knocked = null;
-      cats.forEach(c => c.remove()); cats = []; marks.forEach(m => m.remove()); marks = []; document.querySelectorAll('.fall-clone').forEach(c => c.remove());
-      layer?.remove(); layer = null; enabled = false; return;
+      cats.forEach(c => c.remove()); cats = []; marks.forEach(m => m.remove()); marks = [];
+      document.querySelectorAll('.fall-clone').forEach(c => c.remove()); layer?.remove(); layer = null; return;
     }
+    if (!layer) { layer = document.createElement('div'); layer.className = 'cats'; document.body.append(layer); }
     enabled = true;
-    while (cats.length > want) { const c = cats.pop(); if (knocked?.cat === c) { knocked.el.style.visibility = ''; knocked = null; } c.remove(); }
-    const used = new Set(cats.map(c => c.v));
-    while (cats.length < want) { const v = pick(VARIANTS.filter(x => !used.has(x))); used.add(v); cats.push(new Cat(v, cats.length)); }
+    while (cats.length > maxCats) { const c = cats.pop(); if (knocked?.cat === c) { knocked.el.style.visibility = ''; knocked = null; } c.remove(); }
+    if (!cats.length) addCat(); else scheduleJoin();   // the first cat arrives now, the rest join over time
   },
-  act(name, i = 0) { const c = cats[i]; if (c && typeof c[name] === 'function') return c[name](); }, // for testing
-  sample() { Sound.ensure(); Sound.meow(560, 'meow'); },
-  get enabled() { return enabled; }
+  sample() { Sound.ensure(); Sound.load()?.then(() => Sound.meow(1, 'meow1')); },
+  act(name, i = 0) { const c = cats[i]; if (c) c._next = name; },   // testing hook: queued as the cat's next action
+  add() { const m = maxCats; maxCats = Math.max(maxCats, cats.length + 1); addCat(); maxCats = m; },    // testing hook
+  get count() { return cats.length; }
 };
+export { catSVG, VARIANTS };
