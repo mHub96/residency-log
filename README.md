@@ -44,7 +44,7 @@ get it in their log and a push notification, and anyone of them can edit it — 
 from your own log (and your tag); being tagged again brings it back. Each activity shows its creator at the bottom.
 Tags and creators are never printed in the PDF report.
 
-**Attachments** stay on the phone they were added from; teammates' phones fetch them automatically through a one-hour KV
+**Attachments** stay on the phone they were added from (on phones, where browsers can't keep a link to a gallery file, the original itself is kept in the app's private storage so it always opens at full resolution); teammates' phones fetch them automatically through a one-hour KV
 relay (the next time the holding phone is online with the app open) and keep their own copy.
 
 **Push notifications** (Web Push, VAPID): tags, sign-ups, approvals, password resets, attachment requests.

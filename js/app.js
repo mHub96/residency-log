@@ -5,7 +5,7 @@ import * as db from './db.js';
 import { buildPDF } from './pdf.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.6.3';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.6.4';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -163,6 +163,7 @@ async function makeThumb(file, max = 640) {
 async function fileRecord({ file, handle }) {
   const th = await makeThumb(file);
   const r = { id: uid(), name: file.name, type: file.type, size: file.size, lastModified: file.lastModified, image: isImg(file.type, file.name), thumb: th?.blob || null, w: th?.w || 0, h: th?.h || 0, handle: handle || null, origin: Sync.device() };
+  if (!handle) r.blob = file;   // no lasting link possible (phones): keep the original itself, at full resolution, on this phone
   session.set(r.id, file); return r;
 }
 async function original(r, interactive = true) {
@@ -183,6 +184,7 @@ async function relocate(r) {
   const f = got[0].file;
   if ((f.name !== r.name || f.size !== r.size) && !await ask(t('diffT'), t('diffB', { a: f.name, b: kb(f.size), c: r.name, d: kb(r.size) }), t('linkAnyway'))) return null;
   r.handle = got[0].handle || r.handle; r.name = f.name; r.size = f.size; r.lastModified = f.lastModified;
+  if (!got[0].handle) r.blob = f;
   if (!r.thumb && r.image) { const th = await makeThumb(f); if (th) { r.thumb = th.blob; r.w = th.w; r.h = th.h; } }
   await db.put('files', r); session.set(r.id, f); S.files.set(r.id, r); return f;
 }
@@ -571,7 +573,12 @@ function signaturePad({ title, askName, name = '' }) {
 /* ================= zoomable viewer (opens out of its thumbnail) ================= */
 const V = { list: [], i: 0, s: 1, x: 0, y: 0, iw: 0, ih: 0, ox: 0, oy: 0, url: null, ptrs: new Map(), start: null, lastTap: 0, swipe: null, from: null };
 const vImg = () => $('#vImg'), stage = () => $('#stage');
-const applyT = () => { vImg().style.transform = `translate(${V.x}px,${V.y}px) scale(${V.s})`; };
+const applyT = () => {
+  const im = vImg(); im.style.willChange = 'transform'; im.style.transform = `translate(${V.x}px,${V.y}px) scale(${V.s})`;
+  clearTimeout(V.sharp); V.sharp = setTimeout(() => { im.style.willChange = 'auto'; }, 260);
+};
+// zoom far enough to see every pixel of the original (at least 8×, up to 2× the photo's own pixels)
+const maxZoom = () => Math.max(8, (vImg().naturalWidth || 1) / (V.iw || 1) * 2);
 function fit() {
   const st = stage(), W = st.clientWidth, H = st.clientHeight, im = vImg(), nw = im.naturalWidth || 1, nh = im.naturalHeight || 1, f = Math.min(W / nw, H / nh, nw < 400 && nh < 400 ? 2.5 : 1);
   V.iw = nw * f; V.ih = nh * f; V.ox = (W - V.iw) / 2; V.oy = (H - V.ih) / 2;
@@ -583,7 +590,7 @@ function clampT() {
   V.y = h <= H ? -V.oy + (H - h) / 2 : Math.min(-V.oy, Math.max(H - h - V.oy, V.y));
 }
 function zoomAt(ns, cx, cy, anim) {
-  ns = Math.min(8, Math.max(1, ns)); const px = (cx - V.ox - V.x) / V.s, py = (cy - V.oy - V.y) / V.s;
+  ns = Math.min(maxZoom(), Math.max(1, ns)); const px = (cx - V.ox - V.x) / V.s, py = (cy - V.oy - V.y) / V.s;
   V.s = ns; V.x = cx - V.ox - px * ns; V.y = cy - V.oy - py * ns; clampT();
   const im = vImg(); if (anim && !reduced()) { im.classList.add('anim'); setTimeout(() => im.classList.remove('anim'), 360); } applyT();
 }
@@ -600,6 +607,7 @@ async function showImage(rect) {
   const im = vImg(); im.onload = () => { fit(); flyFrom(rect); }; im.src = thumbURL(r);
   const foot = $('#vFoot'); foot.textContent = t('loadingOrig');
   const f = await original(r, true); if (V.list[V.i] !== r) return;
+  V.file = f || null; $('#vShare').classList.toggle('hide', !f);
   if (f) {
     V.url = URL.createObjectURL(f); const keep = V.s;
     im.onload = () => { fit(); if (keep > 1) zoomAt(keep, stage().clientWidth / 2, stage().clientHeight / 2); };
@@ -620,6 +628,13 @@ function askPhone(r, then) {
   Sync.requestOriginal(r).then(f => { if (then) then(f); else if (!isImg(f.type, f.name)) { const u = URL.createObjectURL(f); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 60000); } })
     .catch(e => toast(e.code === 'too_big' ? t('origTooBig') : e.code === 'not_found' ? t('origMissing') : t('origFailed'), 'info'));
 }
+// share or save the original file exactly as it is — full resolution, nothing re-encoded
+async function shareOriginal() {
+  const r = V.list[V.i]; let f = V.file || await original(r, true); if (!f) return toast(t('previewOnly'), 'info');
+  if (!(f instanceof File)) f = new File([f], r.name || 'image', { type: r.type || f.type });
+  if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: f.name }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  await saveBlob(f, f.name); toast(t('savedOrig', { x: kb(f.size) }), 'download');
+}
 function openViewer(list, i, thumbEl) {
   V.list = list; V.i = Math.max(0, i); V.from = thumbEl || null;
   const vw = $('#viewer'); vw.classList.remove('hide'); requestAnimationFrame(() => vw.classList.add('on'));
@@ -639,6 +654,7 @@ function bindViewer() {
   const st = stage(), rel = e => { const b = st.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
   $('#vClose').onclick = closeViewer; $('#vPrev').onclick = () => stepImg(-1); $('#vNext').onclick = () => stepImg(1);
   $('#vZoom').onclick = () => zoomAt(1, 0, 0, true);
+  $('#vShare').onclick = e => { playIcon(e.currentTarget.querySelector('.ic')); shareOriginal(); };
   document.addEventListener('keydown', e => { if ($('#viewer').classList.contains('hide')) return; if (e.key === 'ArrowLeft') stepImg(-1); if (e.key === 'ArrowRight') stepImg(1); });
   addEventListener('resize', () => { if (!$('#viewer').classList.contains('hide')) fit(); });
   st.addEventListener('wheel', e => { e.preventDefault(); const p = rel(e); zoomAt(V.s * Math.exp(-e.deltaY * .0018), p.x, p.y); }, { passive: false });
@@ -650,7 +666,7 @@ function bindViewer() {
   st.addEventListener('pointermove', e => {
     if (!V.ptrs.has(e.pointerId)) return; V.ptrs.set(e.pointerId, rel(e));
     if (V.ptrs.size === 2 && V.start) {
-      const [a, b] = [...V.ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, ns = Math.min(8, Math.max(1, V.start.s * d / V.start.d));
+      const [a, b] = [...V.ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, ns = Math.min(maxZoom(), Math.max(1, V.start.s * d / V.start.d));
       const px = (V.start.mx - V.ox - V.start.x) / V.start.s, py = (V.start.my - V.oy - V.start.y) / V.start.s;
       V.s = ns; V.x = mx - V.ox - px * ns; V.y = my - V.oy - py * ns; clampT(); applyT();
     } else if (V.ptrs.size === 1 && V.swipe) {
@@ -914,7 +930,7 @@ async function exportSheet() {
 
 /* ================= backup ================= */
 async function exportBackup() {
-  const files = await Promise.all([...S.files.values()].map(async r => ({ ...r, handle: undefined, thumb: r.thumb ? await blobToDataURL(r.thumb) : null })));
+  const files = await Promise.all([...S.files.values()].map(async r => ({ ...r, handle: undefined, blob: undefined, thumb: r.thumb ? await blobToDataURL(r.thumb) : null })));
   const data = { app: 'residency-log', version: 2, exported: new Date().toISOString(), profile: S.profile, acts: S.acts, files, targets: S.targets, yearStart: S.yearStart, supervisor: await db.kvGet('supervisor') };
   await saveBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), `residency-log-backup-${today()}.json`); toast(t('exported'), 'download');
 }
@@ -923,7 +939,7 @@ async function importBackup() {
   try {
     const d = JSON.parse(await got[0].file.text()); if (d.app !== 'residency-log') throw new Error('Not a Residency Log backup');
     if (!await ask(t('importT'), t('importB2', { n: d.acts.length }), t('importBtn'))) return;
-    for (const f of d.files) { if (f.thumb) f.thumb = await (await fetch(f.thumb)).blob(); f.handle = null; await db.put('files', f); }
+    for (const f of d.files) { if (f.thumb) f.thumb = await (await fetch(f.thumb)).blob(); f.handle = null; delete f.blob; await db.put('files', f); }
     for (const a of d.acts) await db.put('acts', a);
     if (d.profile && !S.profile) await db.kvSet('profile', d.profile);
     if (d.targets && !Object.keys(S.targets).length) await db.kvSet('targets', d.targets);
