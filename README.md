@@ -22,8 +22,9 @@ Data
   restarts; elsewhere you re-link the original once per session to view it full size.
 - Use Settings > Export backup regularly.
 
-© Dr. Mohammed Riyadh Jaafar. All rights reserved.
+© Dr. Mohammed Riyadh Jaafar & Ph. Hanan Abdulameer. All rights reserved.
 
 ## Design history
+- **Playful cats** (4 Dec 2026): optional animated cats in More → Fun (sounds, 1–3 cats).
 - **Design 2** (4 Dec 2026, current): three switchable skins (Clinical Ledger, Midnight Glass, Swiss Clinical), English/Arabic, targets & progress rings, reflections, supervisor signatures, calendar heat-map, animated interactions.
 - **Design 1** (3 Dec 2026): branch `design-1`, and a frozen live copy at https://mhub96.github.io/residency-log/v1/

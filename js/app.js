@@ -1,8 +1,9 @@
-// Residency Log — Design 2 · © Dr. Mohammed Riyadh Jaafar. All rights reserved.
+// Residency Log — Design 2 · © Dr. Mohammed Riyadh Jaafar & Ph. Hanan Abdulameer. All rights reserved.
 import { icon } from './icons.js';
 import { t, setLang, getLang, locale, STR } from './i18n.js';
 import * as db from './db.js';
 import { buildPDF } from './pdf.js';
+import { Cats } from './cats.js';
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -39,6 +40,7 @@ const VIEWS = ['log', 'calendar', 'progress', 'more'];
 
 /* ================= state ================= */
 const S = { profile: null, acts: [], files: new Map(), filter: 'all', query: '', targets: {}, yearStart: null,
+  cats: ls.get('cats') === '1', catSound: ls.get('catSound') !== '0', catCount: +(ls.get('catCount') || 2),
   skin: ls.get('skin') || 'ledger', mode: ls.get('mode') || 'auto', view: 'log', cal: new Date(), calSel: today(), prevNums: {} };
 const session = new Map(), urlCache = new Map();
 const thumbURL = r => { if (!r?.thumb) return ''; if (!urlCache.has(r.id)) urlCache.set(r.id, URL.createObjectURL(r.thumb)); return urlCache.get(r.id); };
@@ -707,6 +709,11 @@ function renderMore() {
       ${S.skin !== 'glass' ? `<div class="f"><div class="lab">${icon('sun')}${t('mode')}</div><div class="seg three" id="modes">${[['auto', 'auto'], ['light', 'sun'], ['dark', 'moon']].map(([m, ic]) => `<button data-m="${m}" aria-pressed="${S.mode === m}">${icon(ic)}${t('m_' + m)}</button>`).join('')}</div></div>` : ''}
       <div class="f"><div class="lab">${icon('globe')}${t('language')}</div><div class="seg" id="langs"><button data-l="en" aria-pressed="${getLang() === 'en'}">English</button><button data-l="ar" aria-pressed="${getLang() === 'ar'}">العربية</button></div></div>
     </section>
+    <section class="sec"><div class="sec-h"><h2>${t('funT')}</h2></div><div class="group">
+      <div class="rowbtn" style="cursor:default"><span class="ii">${icon('sparkCat')}</span><span class="tt"><b>${t('cats')}</b><span>${esc(t('catsD'))}</span></span><button class="switch" id="swCats" role="switch" aria-checked="${S.cats}" aria-label="${esc(t('cats'))}"></button></div>
+      ${S.cats ? `<div class="rowbtn" style="cursor:default"><span class="ii">${icon('sound')}</span><span class="tt"><b>${t('catSound')}</b></span><button class="switch" id="swSound" role="switch" aria-checked="${S.catSound}" aria-label="${esc(t('catSound'))}"></button></div>
+      <div class="rowbtn" style="cursor:default"><span class="ii">${icon('paw')}</span><span class="tt"><b>${t('catCount')}</b></span><div class="seg three" id="catN" style="width:150px;gap:6px">${[1, 2, 3].map(n => `<button data-n="${n}" aria-pressed="${S.catCount === n}" style="min-height:40px">${n}</button>`).join('')}</div></div>` : ''}
+    </div></section>
     <section class="sec"><div class="sec-h"><h2>${t('dataT')}</h2></div><div class="group">
       <button class="rowbtn" id="mReport"><span class="ii">${icon('report')}</span><span class="tt"><b>${t('pdfReport')}</b></span>${chev}</button>
       <button class="rowbtn" id="mOut"><span class="ii">${icon('download')}</span><span class="tt"><b>${t('exportB')}</b><span>${esc(t('backupHint'))}</span></span>${chev}</button>
@@ -725,6 +732,10 @@ function renderMore() {
   $('#skins').onclick = e => { const b = e.target.closest('[data-pick]'); if (b && b.dataset.pick !== S.skin) setSkin(b.dataset.pick, e); };
   $('#modes')?.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b && b.dataset.m !== S.mode) setMode(b.dataset.m, e); });
   $('#langs').onclick = e => { const b = e.target.closest('[data-l]'); if (b && b.dataset.l !== getLang()) setLanguage(b.dataset.l); };
+  const applyCats = () => { ls.set('cats', S.cats ? '1' : '0'); ls.set('catSound', S.catSound ? '1' : '0'); ls.set('catCount', S.catCount); Cats.set({ on: S.cats, sound: S.catSound, count: S.catCount }); };
+  $('#swCats').onclick = () => { S.cats = !S.cats; applyCats(); renderMore(); if (S.cats && S.catSound) Cats.sample(); };
+  $('#swSound')?.addEventListener('click', () => { S.catSound = !S.catSound; applyCats(); $('#swSound').setAttribute('aria-checked', S.catSound); if (S.catSound) Cats.sample(); });
+  $('#catN')?.addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; S.catCount = +b.dataset.n; $$('#catN button').forEach(x => x.setAttribute('aria-pressed', x === b)); applyCats(); });
   $('#mReport').onclick = exportSheet; $('#mOut').onclick = exportBackup; $('#mIn').onclick = importBackup; $('#mWipe').onclick = wipe;
   $('#mInstall')?.addEventListener('click', async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; renderMore(); });
   (async () => { try { const e = await navigator.storage?.estimate?.(), ps = await navigator.storage?.persisted?.(); $('#stInfo').textContent = t('storageInfo', { a: S.acts.length, b: S.files.size, c: e ? kb(e.usage || 0) : '?' }) + (ps ? t('persisted') : ''); } catch { $('#stInfo').textContent = t('storageInfo', { a: S.acts.length, b: S.files.size, c: '?' }); } })();
@@ -865,6 +876,7 @@ function renderAll() { renderTop(); renderLog(); renderCal(); renderProg(); rend
     await load();
   } catch (e) { $('#vLog').innerHTML = `<div class="sec"><div class="empty">${icon('info')}<b>Storage</b>${esc(t('storageBlocked'))}</div></div>`; return; }
   renderAll(); go(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'log', false);
+  Cats.init({ t, playIcon }); if (S.cats) setTimeout(() => Cats.set({ on: true, sound: S.catSound, count: S.catCount }), 1200);
   if (!S.profile?.training_center) setTimeout(() => profileSheet(true), 350);
   try { if (navigator.storage?.persist && !(await navigator.storage.persisted())) navigator.storage.persist(); } catch {}
   try { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {}); } catch {}

@@ -850,7 +850,7 @@ function settingsSheet(){
       <p class="hint">The backup holds your entries, profile and previews (.json). Links to original files cannot travel between devices; you can re-link originals after restoring.</p></div>
     <div class="f"><div class="lab">Storage</div><p class="hint" id="stInfo" style="margin:0">Checking…</p></div>
     <div class="f"><div class="lab">Danger zone</div><button class="btn danger" id="bWipe" style="width:100%">Erase all data on this device</button></div>
-    <p class="hint" style="text-align:center;margin-top:24px">Residency Log · © ${new Date().getFullYear()} Dr. Mohammed Riyadh Jaafar. All rights reserved.</p>`);
+    <p class="hint" style="text-align:center;margin-top:24px">Residency Log · © ${new Date().getFullYear()} Dr. Mohammed Riyadh Jaafar &amp; Ph. Hanan Abdulameer. All rights reserved.</p>`);
   (async () => { try { const e = await navigator.storage?.estimate?.(); const persisted = await navigator.storage?.persisted?.();
     body.querySelector('#stInfo').textContent = `${acts.length} entries · ${fileMeta.size} linked files · ${e?kb(e.usage||0):'?'} used${persisted?' · protected from automatic clean-up':''}.`; } catch { body.querySelector('#stInfo').textContent = `${acts.length} entries · ${fileMeta.size} linked files.`; } })();
   body.querySelector('#bOut').onclick = async () => {
