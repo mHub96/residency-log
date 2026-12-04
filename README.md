@@ -33,3 +33,12 @@ Data
 Bump the version in **two places** — `VERSION` in `sw.js` and `APP_VERSION` in `js/app.js` — then push.
 Open copies of the app detect the new version (on launch, when brought back to the foreground, and every 20 minutes),
 show a "A new version of the app is ready — Refresh" banner, and More → About has **Check for updates / Update now**.
+
+## Cloud sync (optional)
+Sign in under **More → Cloud sync**. The phone stays the main copy and works offline; entries, signatures, profile and targets
+sync through a Cloudflare Worker (`worker/index.js`) backed by D1. Only small photo previews are uploaded — originals stay on the
+phone they were added from, and anyone allowed to see an entry can ask that phone to send the original (it travels through a
+one-hour KV relay and is shown in memory only).
+
+Accounts: the first account is the owner (needs the setup code); every later sign-up waits for the owner's approval.
+The owner can read every member's log. API: `https://residency-log-api.mrjps5-001.workers.dev`.

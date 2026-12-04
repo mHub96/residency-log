@@ -23,9 +23,17 @@ export async function tx(store, mode, fn) {
     t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
   });
 }
+// Change hook for cloud sync: every local write is reported (store, key). Writes that come *from* sync use the raw* versions.
+let hook = null;
+export const onChange = fn => { hook = fn; };
+const tell = (st, k) => { try { hook?.(st, k); } catch {} };
 export const kvGet = k => tx('kv', 'readonly', s => s.get(k));
-export const kvSet = (k, v) => tx('kv', 'readwrite', s => s.put(v, k));
+export const kvSet = async (k, v) => { const r = await tx('kv', 'readwrite', s => s.put(v, k)); tell('kv', k); return r; };
 export const all = st => tx(st, 'readonly', s => s.getAll());
-export const put = (st, v) => tx(st, 'readwrite', s => s.put(v));
-export const del = (st, k) => tx(st, 'readwrite', s => s.delete(k));
+export const get = (st, k) => tx(st, 'readonly', s => s.get(k));
+export const put = async (st, v) => { const r = await tx(st, 'readwrite', s => s.put(v)); tell(st, v.id); return r; };
+export const del = async (st, k) => { const r = await tx(st, 'readwrite', s => s.delete(k)); tell(st, k); return r; };
 export const clear = st => tx(st, 'readwrite', s => s.clear());
+export const rawPut = (st, v) => tx(st, 'readwrite', s => s.put(v));
+export const rawDel = (st, k) => tx(st, 'readwrite', s => s.delete(k));
+export const rawKvSet = (k, v) => tx('kv', 'readwrite', s => s.put(v, k));

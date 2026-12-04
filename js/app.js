@@ -4,7 +4,8 @@ import { t, setLang, getLang, locale, STR } from './i18n.js';
 import * as db from './db.js';
 import { buildPDF } from './pdf.js';
 import { Cats } from './cats.js';
-const APP_VERSION = '2.4.1';   // keep in step with VERSION in sw.js
+import * as Sync from './sync.js';
+const APP_VERSION = '2.5.0';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -161,11 +162,12 @@ async function makeThumb(file, max = 640) {
 }
 async function fileRecord({ file, handle }) {
   const th = await makeThumb(file);
-  const r = { id: uid(), name: file.name, type: file.type, size: file.size, lastModified: file.lastModified, image: isImg(file.type, file.name), thumb: th?.blob || null, w: th?.w || 0, h: th?.h || 0, handle: handle || null };
+  const r = { id: uid(), name: file.name, type: file.type, size: file.size, lastModified: file.lastModified, image: isImg(file.type, file.name), thumb: th?.blob || null, w: th?.w || 0, h: th?.h || 0, handle: handle || null, origin: Sync.device() };
   session.set(r.id, file); return r;
 }
 async function original(r, interactive = true) {
   if (session.has(r.id)) return session.get(r.id);
+  const got = Sync.relayedFile(r.id); if (got) return got;
   if (r.handle) {
     try {
       let p = await r.handle.queryPermission?.({ mode: 'read' });
@@ -473,6 +475,7 @@ function showDetail(id) {
 }
 async function openDoc(r) {
   let f = await original(r);
+  if (!f && Sync.isRemote(r)) { if (await ask(t('askPhoneT'), t('askPhoneB', { x: r.name }), t('askPhone'))) askPhone(r); return; }
   if (!f && await ask(t('locateT'), t('locateB', { x: r.name }), t('locate'))) f = await relocate(r);
   if (!f) return;
   const u = URL.createObjectURL(f), w = window.open(u, '_blank');
@@ -558,11 +561,20 @@ async function showImage(rect) {
     im.onload = () => { fit(); if (keep > 1) zoomAt(keep, stage().clientWidth / 2, stage().clientHeight / 2); };
     im.onerror = () => { foot.textContent = t('cantShow'); im.onerror = null; im.src = thumbURL(r); };
     setTimeout(() => { if (V.list[V.i] === r) im.src = V.url; }, rect ? 360 : 0);
-    foot.textContent = t('origInfo', { x: kb(r.size) });
+    foot.textContent = Sync.relayedFile(r.id) === f ? t('origRelayed', { x: kb(f.size) }) : t('origInfo', { x: kb(r.size) });
+  } else if (Sync.isRemote(r)) {
+    foot.innerHTML = `${esc(t('previewOnly'))} <button id="vAsk">${esc(t('askPhone'))}</button>`;
+    $('#vAsk').onclick = () => { askPhone(r, () => { if (V.list[V.i] === r) showImage(); }); foot.textContent = t('askPhoneWait'); };
   } else {
     foot.innerHTML = `${esc(t('previewOnly'))} <button id="vLocate">${esc(t('locateFull'))}</button>`;
     $('#vLocate').onclick = async () => { if (await relocate(r)) showImage(); };
   }
+}
+// ask the phone that holds an original to send it (arrives when that phone is online with the app open)
+function askPhone(r, then) {
+  toast(t('askPhoneSent'), 'cloud');
+  Sync.requestOriginal(r).then(f => { if (then) then(f); else if (!isImg(f.type, f.name)) { const u = URL.createObjectURL(f); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 60000); } })
+    .catch(e => toast(e.code === 'too_big' ? t('origTooBig') : e.code === 'not_found' ? t('origMissing') : t('origFailed'), 'info'));
 }
 function openViewer(list, i, thumbEl) {
   V.list = list; V.i = Math.max(0, i); V.from = thumbEl || null;
@@ -717,6 +729,7 @@ function renderMore() {
       <div class="rowbtn catn" style="cursor:default;flex-wrap:wrap;row-gap:10px"><span class="ii">${icon('paw')}</span><span class="tt"><b>${t('catCount')}</b><span>${esc(t('catCountD', { n: CAT_MAX }))}</span></span><div class="seg" id="catN" style="grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.7fr);gap:6px;flex:1 0 100%">${[1, 2, 3].map(n => `<button data-n="${n}" aria-pressed="${S.catCount === n && !S.catCustom}" style="min-height:42px">${n}</button>`).join('')}<button data-n="c" aria-pressed="${S.catCount > 3 || !!S.catCustom}" style="min-height:42px">${t('catCustom')}</button></div>
         ${S.catCount > 3 || S.catCustom ? `<div class="stepper" id="catStep" style="flex:1 0 100%;justify-content:space-between"><span style="font-size:13.5px;color:var(--ink-2,inherit)">${esc(t('catHow'))}</span><span style="display:flex;align-items:center;gap:6px"><button data-d="-1" aria-label="−">−</button><output aria-live="polite">${S.catCount}</output><button data-d="1" aria-label="+">+</button></span></div>` : ''}</div>` : ''}
     </div></section>
+    <section class="sec"><div class="sec-h"><h2>${t('cloudT')}</h2></div><div class="group" id="cloudGrp">${cloudRows()}</div></section>
     <section class="sec"><div class="sec-h"><h2>${t('dataT')}</h2></div><div class="group">
       <button class="rowbtn" id="mReport"><span class="ii">${icon('report')}</span><span class="tt"><b>${t('pdfReport')}</b></span>${chev}</button>
       <button class="rowbtn" id="mOut"><span class="ii">${icon('download')}</span><span class="tt"><b>${t('exportB')}</b><span>${esc(t('backupHint'))}</span></span>${chev}</button>
@@ -751,6 +764,7 @@ function renderMore() {
     S.catCount = n; $('#catStep output').textContent = n; applyCats();
     $$('#catN button').forEach(x => x.setAttribute('aria-pressed', x.dataset.n === 'c'));
   });
+  bindCloud();
   $('#mUpd').onclick = e => checkForUpdates(e.currentTarget);
   $('#mReport').onclick = exportSheet; $('#mOut').onclick = exportBackup; $('#mIn').onclick = importBackup; $('#mWipe').onclick = wipe;
   $('#mInstall')?.addEventListener('click', async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; renderMore(); });
@@ -883,6 +897,114 @@ async function wipe() {
 
 /* ================= app updates ================= */
 const UPD = { reg: null, waiting: null, reloading: false };
+/* ================= cloud sync: account, members, photo requests ================= */
+const CL = { pending: 0 };
+function ago(ts) { if (!ts) return t('never'); const s = Math.round((Date.now() - ts) / 1000); return s < 60 ? t('justNow') : s < 3600 ? t('minAgo', { n: Math.round(s / 60) }) : new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }).format(ts); }
+function cloudRows() {
+  const st = Sync.status(), chev = icon('chevR', 'chev');
+  if (!st.signedIn) return `<button class="rowbtn" id="cSign"><span class="ii">${icon('cloud')}</span><span class="tt"><b>${t('cloudOn')}</b><span>${esc(t('cloudOnD'))}</span></span>${chev}</button>`;
+  const u = st.user, line = st.busy ? t('syncing') : st.lastErr ? (navigator.onLine ? t('syncErr') : t('syncOffline')) : t('syncedAgo', { x: ago(st.lastOk) }) + (st.pending ? ' · ' + t('syncPending', { n: st.pending }) : '');
+  return `<div class="rowbtn" style="cursor:default"><span class="ii"${st.lastErr && !st.busy ? '' : ' style="background:var(--accent-soft);color:var(--accent)"'}>${icon('cloud')}</span><span class="tt"><b>${esc(u.name)}${u.role === 'owner' ? ` <small class="pill">${esc(t('owner'))}</small>` : ''}</b><span>${esc(u.email)} · <span id="cLine">${esc(line)}</span></span></span><button class="btn" id="cNow" style="min-height:38px;padding:0 14px">${icon('cloud')}${esc(t('syncNow'))}</button></div>
+    ${u.role === 'owner' ? `<button class="rowbtn" id="cMembers"><span class="ii">${icon('users')}</span><span class="tt"><b>${t('members')}</b><span>${esc(t('membersD'))}</span></span>${CL.pending ? `<span class="badge">${CL.pending}</span>` : ''}${chev}</button>` : ''}
+    <button class="rowbtn" id="cPass"><span class="ii">${icon('lock')}</span><span class="tt"><b>${t('changePass')}</b></span>${chev}</button>
+    <button class="rowbtn" id="cOut"><span class="ii">${icon('logout')}</span><span class="tt"><b>${t('signOut')}</b><span>${esc(t('signOutD'))}</span></span></button>`;
+}
+function bindCloud() {
+  $('#cSign')?.addEventListener('click', () => accountSheet('in'));
+  $('#cNow')?.addEventListener('click', async e => { const b = e.currentTarget; b.disabled = true; try { await Sync.syncNow(); toast(t('syncDone'), 'cloud'); } catch (er) { toast(er.message || t('syncErr'), 'info'); } finally { b.disabled = false; } });
+  $('#cMembers')?.addEventListener('click', membersSheet);
+  $('#cPass')?.addEventListener('click', passwordSheet);
+  $('#cOut')?.addEventListener('click', async () => { if (await ask(t('signOut'), t('signOutB'), t('signOut'))) { await Sync.signOut(); renderMore(); toast(t('signedOut'), 'logout'); } });
+  if (Sync.user()?.role === 'owner') Sync.users().then(us => { const n = us.filter(u => u.status === 'pending').length; if (n !== CL.pending) { CL.pending = n; if (S.view === 'more') renderMore(); } }).catch(() => {});
+}
+Sync.onStatus(st => { const el = $('#cLine'); if (!el) return; el.textContent = st.busy ? t('syncing') : st.lastErr ? (st.online ? t('syncErr') : t('syncOffline')) : t('syncedAgo', { x: ago(st.lastOk) }) + (st.pending ? ' · ' + t('syncPending', { n: st.pending }) : ''); });
+
+function accountSheet(mode = 'in') {
+  const sh = openSheet({ title: mode === 'in' ? t('signIn') : t('createAcc'), html: `
+    <div class="seg" id="acMode" style="margin-bottom:14px"><button data-m="in" aria-pressed="${mode === 'in'}">${t('signIn')}</button><button data-m="up" aria-pressed="${mode === 'up'}">${t('createAcc')}</button></div>
+    <p class="hint" style="margin:0 0 14px">${esc(mode === 'in' ? t('signInD') : t('createAccD'))}</p>
+    <form id="acF" autocomplete="on">
+      ${mode === 'up' ? `<div class="f"><label for="acN">${icon('user')}${t('fullName')}</label><input class="inp" id="acN" required autocomplete="name" value="${esc(S.profile?.name || '')}"></div>` : ''}
+      <div class="f"><label for="acE">${icon('cloud')}${t('email')}</label><input class="inp" id="acE" type="email" required autocomplete="username" inputmode="email" dir="ltr"></div>
+      <div class="f"><label for="acP">${icon('lock')}${t('password')}</label><input class="inp" id="acP" type="password" required minlength="${mode === 'up' ? 8 : 1}" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" dir="ltr">${mode === 'up' ? `<small class="hint">${esc(t('passRule'))}</small>` : ''}</div>
+      ${mode === 'up' ? `<details class="f" style="margin-top:4px"><summary class="hint" style="cursor:pointer">${esc(t('ownerQ'))}</summary><input class="inp" id="acC" autocomplete="off" dir="ltr" placeholder="${esc(t('setupCode'))}" style="margin-top:8px;text-transform:uppercase"><small class="hint">${esc(t('setupCodeD'))}</small></details>` : ''}
+      <p class="err" id="acErr" role="alert" style="color:var(--danger,#c0392b);min-height:1.2em;margin:8px 0 0"></p>
+      <button class="btn primary block" id="acGo" type="submit">${icon(mode === 'in' ? 'cloud' : 'check')}${esc(mode === 'in' ? t('signIn') : t('createAcc'))}</button>
+    </form>` });
+  const b = sh.body;
+  b.querySelector('#acMode').onclick = e => { const x = e.target.closest('[data-m]'); if (x && x.dataset.m !== mode) { sh.close(true); setTimeout(() => accountSheet(x.dataset.m), 60); } };
+  b.querySelector('#acF').onsubmit = async e => {
+    e.preventDefault(); const go = b.querySelector('#acGo'), err = b.querySelector('#acErr'); err.textContent = ''; go.disabled = true;
+    const email = b.querySelector('#acE').value.trim(), password = b.querySelector('#acP').value;
+    try {
+      if (mode === 'in') { const u = await Sync.signIn({ email, password }); sh.close(true); toast(t('welcomeBack', { x: u.name }), 'cloud'); renderMore(); }
+      else {
+        const st = await Sync.register({ email, password, name: b.querySelector('#acN').value.trim(), setupCode: b.querySelector('#acC')?.value.trim().toUpperCase() });
+        sh.close(true);
+        if (st === 'approved') { toast(t('ownerReady'), 'cloud'); renderMore(); }
+        else await ask(t('pendingT'), t('pendingB'), 'OK');
+      }
+    } catch (er) { err.textContent = er.code === 'offline' ? t('syncOffline') : (er.message || t('syncErr')); go.disabled = false; }
+  };
+  setTimeout(() => b.querySelector(mode === 'up' ? '#acN' : '#acE')?.focus(), 400);
+}
+function passwordSheet() {
+  const sh = openSheet({ title: t('changePass'), html: `<form id="pwF">
+    <div class="f"><label for="pwO">${icon('lock')}${t('curPass')}</label><input class="inp" id="pwO" type="password" required autocomplete="current-password" dir="ltr"></div>
+    <div class="f"><label for="pwN">${icon('lock')}${t('newPass')}</label><input class="inp" id="pwN" type="password" required minlength="8" autocomplete="new-password" dir="ltr"><small class="hint">${esc(t('passRule'))}</small></div>
+    <p class="err" id="pwErr" role="alert" style="color:var(--danger,#c0392b);min-height:1.2em;margin:8px 0 0"></p>
+    <button class="btn primary block" type="submit">${icon('check')}${t('save')}</button></form>` });
+  sh.body.querySelector('#pwF').onsubmit = async e => { e.preventDefault(); try { await Sync.changePassword(sh.body.querySelector('#pwO').value, sh.body.querySelector('#pwN').value); sh.close(true); toast(t('passChanged'), 'lock'); } catch (er) { sh.body.querySelector('#pwErr').textContent = er.message; } };
+}
+async function membersSheet() {
+  const sh = openSheet({ title: t('members'), html: `<p class="hint" style="margin:0 0 12px">${esc(t('membersHint'))}</p><div id="mbList" class="group"><div class="rowbtn" style="cursor:default">${esc(t('loading'))}</div></div>` });
+  const paint = async () => {
+    let us; try { us = await Sync.users(); } catch (e) { sh.body.querySelector('#mbList').innerHTML = `<div class="rowbtn" style="cursor:default">${esc(e.message)}</div>`; return; }
+    CL.pending = us.filter(u => u.status === 'pending').length;
+    sh.body.querySelector('#mbList').innerHTML = us.map(u => `<div class="rowbtn" style="cursor:default;flex-wrap:wrap;row-gap:8px" data-u="${u.id}">
+      <span class="ii">${icon(u.role === 'owner' ? 'shield' : 'user')}</span><span class="tt"><b>${esc(u.name)}${u.role === 'owner' ? ` <small class="pill">${esc(t('owner'))}</small>` : ''}</b><span><bdi>${esc(u.email)}</bdi> · ${esc(u.status === 'pending' ? t('stPending') : u.status === 'rejected' ? t('stRejected') : `${u.entries} ${u.entries === 1 ? t('entry') : t('entries')}`)}</span></span>
+      ${u.role === 'owner' ? '' : u.status === 'pending' ? `<span style="display:flex;gap:6px;flex:none"><button class="btn primary" data-a="approve" style="min-height:38px;padding:0 12px">${icon('check')}${t('approve')}</button><button class="btn" data-a="reject" style="min-height:38px;padding:0 12px">${t('reject')}</button></span>`
+        : u.status === 'approved' ? `<span style="display:flex;gap:6px;flex:none"><button class="btn" data-a="view" style="min-height:38px;padding:0 12px">${icon('log')}${t('viewLog')}</button><button class="ib" data-a="remove" aria-label="${esc(t('removeUser'))}">${icon('trash')}</button></span>`
+        : `<span style="display:flex;gap:6px;flex:none"><button class="btn" data-a="approve" style="min-height:38px;padding:0 12px">${t('approve')}</button><button class="ib" data-a="remove" aria-label="${esc(t('removeUser'))}">${icon('trash')}</button></span>`}</div>`).join('');
+    stagger(sh.body.querySelector('#mbList'));
+  };
+  sh.body.querySelector('#mbList').onclick = async e => {
+    const b = e.target.closest('[data-a]'); if (!b) return; const row = b.closest('[data-u]'), id = row.dataset.u, name = row.querySelector('b').textContent.trim();
+    if (b.dataset.a === 'view') return memberLog(id, name);
+    if (b.dataset.a === 'remove' && !await ask(t('removeUser'), t('removeUserB', { x: name }), t('removeUser'), true)) return;
+    if (b.dataset.a === 'reject' && !await ask(t('reject'), t('rejectB', { x: name }), t('reject'), true)) return;
+    b.disabled = true; try { await Sync.setUser(id, b.dataset.a); toast(t(b.dataset.a === 'approve' ? 'approvedT' : b.dataset.a === 'reject' ? 'rejectedT' : 'removedT', { x: name }), 'check'); } catch (er) { toast(er.message, 'info'); }
+    await paint(); if (S.view === 'more') renderMore();
+  };
+  paint();
+}
+async function memberLog(id, name) {
+  const sh = openSheet({ title: name, head: `<small class="hint">${esc(t('readOnly'))}</small>`, html: `<div id="mlBody"><div class="empty">${esc(t('loading'))}</div></div>` });
+  let L; try { L = await Sync.logOf(id); } catch (e) { sh.body.querySelector('#mlBody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  const acts = L.acts.sort((a, b) => b.date.localeCompare(a.date));
+  const urls = [];
+  sh.body.querySelector('#mlBody').innerHTML = acts.length ? acts.map(a => `<article class="entry" style="cursor:default;display:block;margin-bottom:10px">
+      <div style="display:flex;gap:10px;align-items:center"><span class="ii" style="${kc(a.kind)}">${icon(a.kind)}</span><div style="flex:1;min-width:0"><b>${esc(a.title || kS(a.kind))}</b><div class="hint">${esc(fmtD(a.date))} · ${esc(kS(a.kind))}${a.signoff?.img ? ' · ' + esc(t('signed')) : ''}</div></div></div>
+      ${a.description ? `<p style="margin:8px 0 0;white-space:pre-wrap">${esc(a.description)}</p>` : ''}${a.reflection ? `<p class="hint" style="margin:6px 0 0;white-space:pre-wrap">${esc(a.reflection)}</p>` : ''}
+      ${(a.files || []).length ? `<div class="gallery" style="margin-top:10px">${a.files.map(fid => { const r = L.files.get(fid); return r ? `<button data-f="${fid}" aria-label="${esc(r.name)}">${r.image ? `<img data-th="${fid}" alt="">` : `<div class="doc">${icon('file')}${esc(r.name)}</div>`}</button>` : ''; }).join('')}</div>` : ''}</article>`).join('') : `<div class="empty">${icon('log')}<b>${esc(t('noEntriesYet'))}</b></div>`;
+  for (const img of sh.body.querySelectorAll('img[data-th]')) {
+    const r = L.files.get(img.dataset.th); if (!r?.hasThumb) continue;
+    Sync.thumbOf(id, r.id).then(b => { r.thumb = b; const u = URL.createObjectURL(b); urls.push(u); urlCache.set(r.id, u); img.src = u; }).catch(() => {});
+  }
+  sh.body.onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; const a = acts.find(x => (x.files || []).includes(b.dataset.f)); const list = a.files.map(f => L.files.get(f)).filter(r => r?.image); const r = L.files.get(b.dataset.f); if (r.image) openViewer(list, list.indexOf(r), b.querySelector('img')); else openDoc(r); };
+  sh.onClose = () => { urls.forEach(u => URL.revokeObjectURL(u)); };
+}
+// someone asked this phone for originals, but the browser needs a tap to re-open the files
+function inboxBar(items) {
+  let bar = $('#reqBar');
+  if (!items.length) { bar?.classList.remove('on'); setTimeout(() => bar?.remove(), 500); return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'reqBar'; bar.className = 'updbar'; bar.style.bottom = 'calc(var(--safe-b) + var(--tabh) + 84px)'; bar.setAttribute('role', 'status'); document.body.append(bar); requestAnimationFrame(() => bar.classList.add('on')); }
+  const who = [...new Set(items.map(i => i.requester).filter(Boolean))].join(', ');
+  bar.innerHTML = `<span>${esc(t('reqWaiting', { n: items.length, x: who }))}</span><button class="btn" id="reqGo">${icon('upload')}${esc(t('send'))}</button><button class="ib" id="reqX" aria-label="${esc(t('later'))}">${icon('x')}</button>`;
+  bar.querySelector('#reqGo').onclick = async () => { bar.querySelector('#reqGo').disabled = true; try { await Sync.serveInbox(true); } catch (e) { toast(e.message, 'info'); } };
+  bar.querySelector('#reqX').onclick = () => { bar.classList.remove('on'); setTimeout(() => bar.remove(), 500); };
+}
+
 function offerUpdate(w) {
   UPD.waiting = w; if (S.view === 'more') renderMore();
   if ($('#updBar')) return;
@@ -943,4 +1065,5 @@ function renderAll() { renderTop(); renderLog(); renderCal(); renderProg(); rend
   if (!S.profile?.training_center) setTimeout(() => profileSheet(true), 350);
   try { if (navigator.storage?.persist && !(await navigator.storage.persisted())) navigator.storage.persist(); } catch {}
   setupUpdates();
+  Sync.init({ t, toast, original, onRemote: async () => { await load(); renderAll(); }, onInbox: inboxBar, onOriginal: () => {} });
 })();

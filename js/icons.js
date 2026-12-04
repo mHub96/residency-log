@@ -40,6 +40,10 @@ const P = {
   sparkCat: ['wiggle', '<path d="M5 20v-8.5L3.5 4.5l5 3.2a8 8 0 0 1 7 0l5-3.2-1.5 7V20"/><path d="M5 20h14"/><circle cx="9.5" cy="13" r="1" fill="currentColor"/><circle cx="14.5" cy="13" r="1" fill="currentColor"/><path d="M11 16.2h2l-1 1z"/>'],
   sound:    ['pulse', '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="dot" d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>'],
   paw:      ['bounce', '<ellipse cx="12" cy="15.5" rx="4.6" ry="3.8"/><circle cx="6.2" cy="10.5" r="1.9"/><circle cx="9.6" cy="6.8" r="1.9"/><circle cx="14.4" cy="6.8" r="1.9"/><circle cx="17.8" cy="10.5" r="1.9"/>'],
+  cloud:    ['rise', '<path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.1 4.7 4.7 0 0 0 7 18.5z"/><path class="ar" d="M12 15.5v-5M9.8 12.6 12 10.4l2.2 2.2"/>'],
+  users:    ['bounce', '<circle cx="9" cy="8.5" r="3.3"/><path d="M3 19.5a6 6 0 0 1 12 0"/><path d="M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.5 14.4a6 6 0 0 1 3.5 5.1"/>'],
+  lock:     ['pop', '<rect x="5" y="10.5" width="14" height="10" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/><circle class="dot" cx="12" cy="15.5" r="1.2"/>'],
+  logout:   ['nudgeR', '<path d="M14.5 4.5H18a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5h-3.5"/><path class="ar" d="M10 16.5 5.5 12 10 7.5M5.5 12H15"/>'],
   // categories
   attendance:     ['bounce', '<circle cx="9.5" cy="8" r="3.6"/><path d="M3 20a6.5 6.5 0 0 1 13 0"/><path class="stroke" d="m15.5 11.2 2 2 4-4"/>'],
   lecture:        ['bounce', '<rect x="2.5" y="3.5" width="19" height="12.5" rx="1.8"/><path d="M8 21h8M12 16v5"/><path class="pg" d="M6.5 8h7M6.5 11h10"/>'],

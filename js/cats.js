@@ -105,7 +105,7 @@ const Sound = {
   },
   load() {
     if (this.loading || !this.ctx) return this.loading;
-    const files = { meow1: 'sounds/meow1.wav', meow2: 'sounds/meow2.wav', meow3: 'sounds/meow3.wav', purr: 'sounds/purr.wav' };
+    const files = { meow1: 'sounds/meow1.wav', meow2: 'sounds/meow2.wav', meow3: 'sounds/meow3.wav', yelp: 'sounds/yelp.wav', mew: 'sounds/mew.wav', purr: 'sounds/purr.wav' };
     this.loading = Promise.all(Object.entries(files).map(async ([k, u]) => { try { const ab = await (await fetch(u)).arrayBuffer(); this.bufs[k] = await new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej)); } catch (e) { console.warn('cat sound', k, e); } }));
     return this.loading;
   },
@@ -118,8 +118,8 @@ const Sound = {
   // without squeezing a meow short. kind: 'any' (the cat's own voice), 'mew' (soft, apologetic), 'yelp' (startled).
   meow(pitch, kind = 'any', voice = 'meow1') {
     const r = Math.max(.88, Math.min(1.1, pitch * rand(.98, 1.02)));
-    if (kind === 'mew') return this.play('meow3', Math.max(.86, r * .94), .75);
-    if (kind === 'yelp') return this.play('meow3', Math.min(1.1, r * 1.05), .9);
+    if (kind === 'mew') return this.play('mew', Math.max(.88, r * .95), .7);
+    if (kind === 'yelp') return this.play('yelp', r, .85);
     this.play(kind === 'any' ? (Math.random() < .7 ? voice : pick(['meow1', 'meow2', 'meow3'])) : kind, r);
   },
   purr() {

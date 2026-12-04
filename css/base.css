@@ -314,3 +314,9 @@ textarea.inp{min-height:108px;resize:vertical;line-height:1.5}
 .updbar .btn{min-height:40px;padding:0 16px;flex:none;background:var(--bg);color:var(--ink);border-color:transparent}
 .updbar .ib{width:38px;height:38px;color:inherit;opacity:.7}
 [dir=rtl] .updbar{padding:10px 16px 10px 8px}
+/* cloud sync */
+.pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent);vertical-align:2px;margin-inline-start:4px}
+.badge{min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:700;display:grid;place-items:center;flex:none}
+#mlBody .ii{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--kc) 14%,transparent);color:var(--kc);flex:none}
+#mlBody .gallery img:not([src]){opacity:0}
+#vFoot button#vAsk{font:inherit;font-weight:700;color:inherit;text-decoration:underline;background:none;border:0;padding:0 4px;cursor:pointer}
