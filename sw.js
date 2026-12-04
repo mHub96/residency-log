@@ -2,7 +2,7 @@
 // Updates: every release bumps VERSION. The browser then installs this worker in the background;
 // it WAITS (no automatic takeover) until the app asks it to activate, so the user is prompted
 // "New version available — Refresh" instead of getting a half-updated page.
-const VERSION = '2.5.2';
+const VERSION = '2.6.0';
 const CACHE = 'rlog-' + VERSION;
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
   './css/skins.css', './css/base.css', './css/motion.css', './css/cats.css',
@@ -55,5 +55,48 @@ self.addEventListener('fetch', e => {
       if (req.mode === 'navigate') return (await c.match('./index.html')) || Response.error();
       return Response.error();
     }
+  })());
+});
+
+/* ---------------- push notifications ----------------
+   Pushes carry no data. On a push, read the signed-in session the app stored in IndexedDB, fetch the notifications
+   this device hasn't shown yet, and show them. Each device remembers its own "last shown" time. */
+function idb() { return new Promise((res, rej) => { const r = indexedDB.open('residency-log', 1); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onupgradeneeded = () => { r.transaction.abort(); }; }); }
+async function kv(k, v) {
+  const d = await idb();
+  return new Promise((res, rej) => { const t = d.transaction('kv', v === undefined ? 'readonly' : 'readwrite'), s = t.objectStore('kv'); const r = v === undefined ? s.get(k) : s.put(v, k); t.oncomplete = () => res(r.result); t.onerror = () => rej(t.error); });
+}
+const NURL = { tag: './#log', signup: './#more', approved: './', reset: './#more', orig_req: './' };
+self.addEventListener('push', e => {
+  e.waitUntil((async () => {
+    let shown = 0;
+    try {
+      const s = await kv('syncSession');
+      if (s?.token) {
+        const seen = (await kv('notifSeen')) || 0;
+        const r = await fetch(`${s.api}/api/notifications?since=${seen}`, { headers: { Authorization: 'Bearer ' + s.token, 'X-Device': s.device || '' } });
+        if (r.ok) {
+          const { notifications } = await r.json();
+          for (const n of notifications.slice(0, 4).reverse()) {
+            await self.registration.showNotification(n.title, { body: n.body || '', tag: n.id, icon: 'icon-192.png', badge: 'icon-192.png', lang: 'auto', data: { url: NURL[n.kind] || './', act: n.data?.act || null } });
+            shown++;
+          }
+          if (notifications.length) await kv('notifSeen', Math.max(...notifications.map(n => n.created)));
+        }
+      }
+    } catch {}
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    wins.forEach(w => w.postMessage({ type: 'notified' }));
+    if (!shown && !wins.some(w => w.visibilityState === 'visible')) await self.registration.showNotification('Residency Log', { body: 'You have an update', tag: 'rl-update', icon: 'icon-192.png', badge: 'icon-192.png' });
+  })());
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || './', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const w = wins.find(c => c.url.startsWith(self.registration.scope));
+    if (w) { await w.focus(); w.postMessage({ type: 'notified' }); if ('navigate' in w && url !== w.url) try { await w.navigate(url); } catch {} }
+    else await self.clients.openWindow(url);
   })());
 });

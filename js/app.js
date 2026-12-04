@@ -5,7 +5,7 @@ import * as db from './db.js';
 import { buildPDF } from './pdf.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.5.2';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.6.0';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -167,6 +167,7 @@ async function fileRecord({ file, handle }) {
 }
 async function original(r, interactive = true) {
   if (session.has(r.id)) return session.get(r.id);
+  if (r.blob) return r.blob instanceof File ? r.blob : new File([r.blob], r.name || 'file', { type: r.type || r.blob.type });
   const got = Sync.relayedFile(r.id); if (got) return got;
   if (r.handle) {
     try {
@@ -376,6 +377,7 @@ function editForm(kind, existing) {
   const added = []; let dirty = false, saved = false;
   const sh = openSheet({ title: existing ? t('edit') : kL(kind), head: `<span class="kpill" style="${kc(kind)}">${icon(kind)}${esc(kS(kind))}</span>`,
     html: `
+    <div class="f"><div class="lab" id="fTagsL">${icon('users')}${t('tagsL')} <span class="opt">(${t('optional')})</span></div><div class="tagbox" id="fTags" role="group" aria-labelledby="fTagsL"></div><p class="hint" style="margin-top:6px">${esc(t('tagsHint'))}</p></div>
     <div class="f"><label for="fDate">${icon('calendar')}${t('date')}</label><input class="inp" id="fDate" type="date" value="${esc(existing?.date || today())}" max="${today()}"></div>
     ${K.desc ? `<div class="f"><label for="fTitle">${t('title')}</label><input class="inp" id="fTitle" value="${esc(existing?.title || '')}" placeholder="${esc(t('titlePh'))}" autocomplete="off"></div>` : ''}
     ${K.slots.map(s => `<div class="f"><div class="lab">${icon(s.accept === 'image/*' ? 'image' : 'file')}${esc(t(s.l))} ${s.req ? '' : `<span class="opt">(${t('optional')})</span>`}</div><div class="slot" data-slot="${s.key}"></div></div>`).join('')}
@@ -385,6 +387,7 @@ function editForm(kind, existing) {
     <button class="btn primary block" id="fSave">${icon('check')}${existing ? t('saveChanges') : t('registerBtn')}</button>`,
     onClose: () => { if (dirty && !saved) { ask(t('discardT'), t('discardB'), t('discard'), true).then(ok => { if (ok) { added.forEach(r => session.delete(r.id)); sh.close(true); } }); return false; } } });
   const body = sh.body;
+  const tagField = tagInput(body.querySelector('#fTags'), existing?.tags || [], () => { dirty = true; }, existing?.creator);
   const drawSlot = key => {
     const s = K.slots.find(x => x.key === key), el = body.querySelector(`[data-slot="${key}"]`);
     el.classList.remove('need');
@@ -414,7 +417,10 @@ function editForm(kind, existing) {
       const ids = Object.values(slotFiles).flat();
       for (const r of Object.values(st.slots).flat()) { await db.put('files', r); S.files.set(r.id, r); }
       if (existing) for (const id of existing.files) if (!ids.includes(id)) { await db.del('files', id); S.files.delete(id); }
-      const a = { ...(existing || {}), id: existing?.id || uid(), kind, date,
+      const tags = tagField.value();
+      if (existing && existing.creator !== Sync.me() && (existing.tags || []).includes(Sync.me()) && !tags.includes(Sync.me())
+        && !await ask(t('untagSelfT'), t('untagSelfB'), t('untagSelf'), true)) { btn.disabled = false; return; }
+      const a = { ...(existing || {}), id: existing?.id || uid(), creator: existing?.creator || Sync.me(), tags, kind, date,
         title: K.desc ? body.querySelector('#fTitle').value.trim() : '', description: K.desc ? body.querySelector('#fDesc').value.trim() : '',
         reflection: body.querySelector('#fRefl').value.trim(), slotFiles, files: ids, created: existing?.created || Date.now(), updated: Date.now() };
       await db.put('acts', a); saved = true;
@@ -427,6 +433,37 @@ function editForm(kind, existing) {
   };
 }
 
+/* ================= tags: only real, approved members can be added ================= */
+const personName = id => id === Sync.me() ? `${Sync.user()?.name || ''} (${t('you')})`.trim() : (Sync.nameOf(id) || t('unknownMember'));
+function tagInput(box, initial, onChange, creator) {
+  let tags = [...new Set(initial)], list = Sync.peopleList(), hi = 0;
+  Sync.directory().then(p => { list = p; draw(); }).catch(() => {});
+  box.innerHTML = `<span class="tchips"></span><input class="tagin" id="fTagIn" autocomplete="off" spellcheck="false" placeholder="${esc(t('tagsPh'))}" aria-autocomplete="list" aria-controls="fTagSug"><div class="tagsug" id="fTagSug" role="listbox" hidden></div>`;
+  const chips = box.querySelector('.tchips'), inp = box.querySelector('input'), sug = box.querySelector('.tagsug');
+  const name = id => id === Sync.me() ? (Sync.user()?.name || t('you')) + ' (' + t('you') + ')' : (list.find(p => p.id === id)?.name || Sync.nameOf(id) || t('unknownMember'));
+  const draw = () => { chips.innerHTML = tags.map(id => `<span class="tchip" data-u="${esc(id)}">${esc(name(id))}<button type="button" aria-label="${esc(t('remove'))} ${esc(name(id))}">${icon('x')}</button></span>`).join(''); };
+  const matches = () => { const q = inp.value.trim().toLowerCase(); if (!q) return []; return list.filter(p => p.id !== Sync.me() && !tags.includes(p.id) && (p.name.toLowerCase().includes(q) || (p.email || '').toLowerCase().startsWith(q))).slice(0, 6); };
+  const showSug = () => { const m = matches(); hi = Math.min(hi, Math.max(0, m.length - 1)); sug.hidden = !m.length && !inp.value.trim();
+    sug.innerHTML = m.length ? m.map((p, i) => `<button type="button" role="option" data-id="${esc(p.id)}" aria-selected="${i === hi}">${icon('user')}<span><b>${esc(p.name)}</b>${p.email ? `<small>${esc(p.email)}</small>` : ''}</span></button>`).join('') : `<div class="none">${esc(t('noSuchMember'))}</div>`; };
+  const add = id => { if (!id || tags.includes(id)) return; tags.push(id); inp.value = ''; draw(); showSug(); onChange(); inp.focus(); };
+  inp.addEventListener('input', () => { hi = 0; showSug(); });
+  inp.addEventListener('keydown', e => {
+    const m = matches();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); hi = (hi + (e.key === 'ArrowDown' ? 1 : -1) + m.length) % Math.max(1, m.length); showSug(); }
+    else if (e.key === 'Enter' || e.key === ',' || e.key === 'Tab') { if (inp.value.trim()) { e.preventDefault(); if (m[hi]) add(m[hi].id); else { box.classList.add('shake'); setTimeout(() => box.classList.remove('shake'), 420); } } }
+    else if (e.key === 'Backspace' && !inp.value && tags.length) { tags.pop(); draw(); onChange(); }
+    else if (e.key === 'Escape') { inp.value = ''; sug.hidden = true; }
+  });
+  // anything typed that is not a member is rejected
+  inp.addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.closest?.('.tagsug')) return; if (inp.value.trim()) { inp.value = ''; box.classList.add('shake'); setTimeout(() => box.classList.remove('shake'), 420); } sug.hidden = true; }, 160));
+  sug.addEventListener('mousedown', e => e.preventDefault());
+  sug.addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) add(b.dataset.id); });
+  chips.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const id = b.closest('[data-u]').dataset.u; tags = tags.filter(x => x !== id); draw(); onChange(); });
+  box.addEventListener('click', e => { if (e.target === box || e.target === chips) inp.focus(); });
+  draw();
+  return { value: () => [...tags] };
+}
+
 /* ================= detail ================= */
 const slotLabelOf = (a, fid, lang) => { const s = KINDS[a.kind].slots.find(s => (a.slotFiles?.[s.key] || []).includes(fid)); return s ? (lang ? STR[lang][s.l] : t(s.l)) : (lang ? STR[lang].s_extra : t('s_extra')); };
 function showDetail(id) {
@@ -436,13 +473,16 @@ function showDetail(id) {
     ? `<div class="signbox"><h4>${icon('shield')}${t('signoff')}</h4><img src="${a.signoff.img}" alt=""><div class="who">${esc(t('verifiedBy', { x: a.signoff.name }))} · ${esc(fmtD(a.signoff.at.slice(0, 10)))}</div><span class="stamp">${esc(t('verified'))}</span>
        <button class="btn danger" id="dUnsign" style="margin-top:10px;min-height:38px;font-size:13px">${icon('eraser')}${t('removeSig')}</button></div>`
     : `<button class="btn block" id="dSign" style="margin-bottom:18px">${icon('sign')}${t('requestSign')}</button>`;
+  const others = (a.tags || []).filter(u => u !== Sync.me());
   const sh = openSheet({ title: a.title || kL(a.kind), head: `<span class="kpill" style="${kc(a.kind)}">${icon(a.kind)}${esc(kS(a.kind))}</span>`, html: `
+    ${(a.tags || []).length ? `<div class="tagline">${icon('users')}<span>${(a.tags || []).map(u => `<span class="tchip">${esc(personName(u))}</span>`).join('')}</span></div>` : ''}
     <dl class="kv"><dt>${t('date')}</dt><dd>${esc(fmtD(a.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</dd><dt>${t('category')}</dt><dd>${esc(kL(a.kind))}</dd><dt>${t('evidence')}</dt><dd>${recs.length === 1 ? t('item') : t('items', { n: recs.length })}</dd></dl>
     ${a.description ? `<p class="prose">${esc(a.description)}</p>` : ''}
     ${a.reflection ? `<div class="refl"><h4>${icon('bulb')}${t('reflection')}</h4><p>${esc(a.reflection)}</p></div>` : ''}
     ${recs.length ? `<div class="gallery stagger">${recs.map((r, i) => `<button data-i="${i}" style="--i:${i}" aria-label="${esc(r.name)}">${r.thumb ? `<img src="${thumbURL(r)}" alt="">` : `<div class="doc">${icon('file')}${esc(r.name)}</div>`}<small>${esc(slotLabelOf(a, r.id))}</small></button>`).join('')}</div>` : ''}
     <div id="dSig">${sigHTML()}</div>
-    <div class="row"><button class="btn soft" id="dEdit">${icon('edit')}${t('edit')}</button><button class="btn danger" id="dDel">${icon('trash')}${t('del')}</button></div>` });
+    <div class="row"><button class="btn soft" id="dEdit">${icon('edit')}${t('edit')}</button><button class="btn danger" id="dDel">${icon('trash')}${t('del')}</button></div>
+    <p class="creator">${icon('user')}${esc(a.creator ? t('createdBy', { x: personName(a.creator) }) : t('createdByYou'))}${others.length || (a.creator && a.creator !== Sync.me()) ? ' · ' + esc(t('sharedWith', { n: new Set([...(a.tags || []), a.creator].filter(Boolean)).size })) : ''}</p>` });
   const body = sh.body;
   body.querySelector('.gallery')?.addEventListener('click', e => {
     const b = e.target.closest('[data-i]'); if (!b) return; const r = recs[+b.dataset.i];
@@ -464,7 +504,8 @@ function showDetail(id) {
   bindSig();
   body.querySelector('#dEdit').onclick = () => { sh.close(true); setTimeout(() => editForm(a.kind, a), 260); };
   body.querySelector('#dDel').onclick = async () => {
-    if (!await ask(t('delT'), t('delB'), t('del'), true)) return;
+    const shared = new Set([...(a.tags || []), a.creator].filter(u => u && u !== Sync.me())).size > 0;
+    if (!await ask(t('delT'), shared ? t('delSharedB') : t('delB'), t('del'), true)) return;
     sh.close(true);
     for (const f of a.files) { await db.del('files', f); S.files.delete(f); }
     await db.del('acts', a.id);
@@ -773,7 +814,7 @@ function renderMore() {
 
 /* ================= profile ================= */
 function profileSheet(required) {
-  const p = { full_name: '', hospital: '', residency_year: '', training_center: '', current_ward: '', email: '', ...(S.profile || {}) };
+  const p = { full_name: Sync.user()?.name || '', hospital: '', residency_year: '', training_center: '', current_ward: '', email: Sync.user()?.email || '', ...(S.profile || {}) };
   let other = !!p.training_center && !CENTERS.includes(p.training_center), center = other ? '' : p.training_center;
   const sh = openSheet({ title: required ? t('welcome') : t('profile'), html: `
     ${required ? `<p class="note">${icon('shield')}<span>${esc(t('welcomeB'))}</span></p>` : ''}
@@ -897,15 +938,83 @@ async function wipe() {
 
 /* ================= app updates ================= */
 const UPD = { reg: null, waiting: null, reloading: false };
+/* ================= sign-in gate: nothing opens until you're signed in and approved ================= */
+function gate(mode = 'in', email = '') {
+  return new Promise(resolve => {
+    document.body.classList.add('gated');
+    let g = $('#gate'); if (!g) { g = document.createElement('div'); g.id = 'gate'; g.className = 'gate'; document.body.append(g); }
+    const done = () => { g.classList.add('out'); setTimeout(() => { g.remove(); document.body.classList.remove('gated'); }, 420); resolve(Sync.user()); };
+    const after = u => { if (u.status === 'approved') done(); else show('pending'); };
+    const langBtn = `<button class="ib glang" id="gLang" aria-label="${esc(getLang() === 'ar' ? 'English' : 'العربية')}">${icon('globe')}<b>${getLang() === 'ar' ? 'EN' : 'ع'}</b></button>`;
+    const brand = `<div class="gbrand"><span class="mark"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/><path d="M12 7v6M9 10h6"/></svg></span><div><h1>Residency Log</h1><p>${esc(t('gateTag'))}</p></div></div>`;
+    const field = (id, ic, label, type, extra = '') => `<div class="f"><label for="${id}">${icon(ic)}${label}</label><input class="inp" id="${id}" type="${type}" dir="${type === 'text' && id === 'gN' ? 'auto' : 'ltr'}" ${extra}></div>`;
+    const err = `<p class="err" id="gErr" role="alert"></p>`;
+    function show(m, opts = {}) {
+      mode = m;
+      const u = Sync.user();
+      const views = {
+        in: `<h2>${t('signIn')}</h2><p class="hint">${esc(t('gateInD'))}</p><form id="gF" novalidate>
+            ${field('gE', 'cloud', t('email'), 'email', `required autocomplete="username" inputmode="email" value="${esc(email)}"`)}
+            ${field('gP', 'lock', t('password'), 'password', 'required autocomplete="current-password"')}
+            ${err}<button class="btn primary block" type="submit">${icon('cloud')}${t('signIn')}</button></form>
+            <div class="glinks"><button class="linkbtn" data-go="forgot">${t('forgot')}</button><button class="linkbtn" data-go="up">${t('noAccount')}</button></div>`,
+        up: `<h2>${t('createAcc')}</h2><p class="hint">${esc(t('createAccD'))}</p><form id="gF" novalidate>
+            ${field('gN', 'user', t('fullName'), 'text', 'required autocomplete="name"')}
+            ${field('gE', 'cloud', t('email'), 'email', `required autocomplete="username" inputmode="email" value="${esc(email)}"`)}
+            ${field('gP', 'lock', t('password'), 'password', 'required minlength="8" autocomplete="new-password"')}<small class="hint">${esc(t('passRule'))}</small>
+            <details class="f gowner"><summary class="hint">${esc(t('ownerQ'))}</summary><input class="inp" id="gC" autocomplete="off" dir="ltr" placeholder="${esc(t('setupCode'))}" style="margin-top:8px;text-transform:uppercase"><small class="hint">${esc(t('setupCodeD'))}</small></details>
+            ${err}<button class="btn primary block" type="submit">${icon('check')}${t('createAcc')}</button></form>
+            <div class="glinks"><button class="linkbtn" data-go="in">${t('haveAccount')}</button></div>`,
+        forgot: `<h2>${t('forgotT')}</h2><p class="hint">${esc(t('forgotD'))}</p><form id="gF" novalidate>
+            ${field('gE', 'cloud', t('email'), 'email', `required autocomplete="username" inputmode="email" value="${esc(email)}"`)}
+            ${opts.trusted ? field('gP', 'lock', t('newPass'), 'password', 'required minlength="8" autocomplete="new-password"') + `<small class="hint">${esc(t('passRule'))}</small>` + field('gP2', 'lock', t('confirmPass'), 'password', 'required minlength="8" autocomplete="new-password"') : ''}
+            ${err}<button class="btn primary block" type="submit">${icon(opts.trusted ? 'check' : 'lock')}${opts.trusted ? t('setNewPass') : t('continue')}</button></form>
+            <div class="glinks"><button class="linkbtn" data-go="in">${t('backToSignIn')}</button></div>`,
+        pending: `<div class="gwait">${icon('shield')}</div><h2>${t('pendingT')}</h2><p class="hint">${esc(t('pendingGate', { x: u?.name || '' }))}</p>
+            ${err}<button class="btn primary block" id="gCheck">${icon('check')}${t('checkAgain')}</button>
+            ${Sync.pushSupported() ? `<button class="btn block" id="gPush" style="margin-top:10px">${icon('bell')}${t('notifyMe')}</button>` : ''}
+            <div class="glinks"><button class="linkbtn" id="gOut">${t('signOut')}</button></div>`
+      };
+      g.innerHTML = `<div class="gcard" role="dialog" aria-modal="true" aria-labelledby="gH">${langBtn}${brand}<div class="gbody">${views[m]}</div><p class="foot">${esc(t('rights', { y: new Date().getFullYear() }))}</p></div>`;
+      g.querySelector('.gbody h2').id = 'gH';
+      g.querySelector('#gLang').onclick = () => { const l = getLang() === 'ar' ? 'en' : 'ar'; setLang(l); ls.set('lang', l); db.kvSet('lang', l); applyLook(); show(mode, opts); };
+      g.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { email = g.querySelector('#gE')?.value.trim() || email; show(b.dataset.go); });
+      const F = g.querySelector('#gF'), E = g.querySelector('#gErr');
+      const busy = (on, b) => { if (b) b.disabled = on; };
+      if (F) F.onsubmit = async e => {
+        e.preventDefault(); E.textContent = ''; const b = F.querySelector('[type=submit]'); busy(true, b);
+        email = g.querySelector('#gE').value.trim(); const pw = g.querySelector('#gP')?.value || '';
+        try {
+          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error(t('badEmail'));
+          if (mode === 'in') after(await Sync.signIn({ email, password: pw }));
+          else if (mode === 'up') { const n = g.querySelector('#gN').value.trim(); if (!n) throw new Error(t('needName')); after(await Sync.register({ email, password: pw, name: n, setupCode: g.querySelector('#gC')?.value.trim().toUpperCase() })); }
+          else if (!opts.trusted) { await Sync.forgotCheck(email); show('forgot', { trusted: true }); }
+          else { if (pw !== g.querySelector('#gP2').value) throw new Error(t('passMismatch')); after(await Sync.forgotReset(email, pw)); toast(t('passReset'), 'lock'); }
+        } catch (er) { E.textContent = er.code === 'offline' ? t('gateOffline') : (er.message || t('syncErr')); g.querySelector('.gcard').classList.remove('shake'); void g.offsetWidth; g.querySelector('.gcard').classList.add('shake'); busy(false, b); }
+      };
+      if (m === 'pending') {
+        const check = async quiet => { try { const u2 = await Sync.refreshMe(); if (u2.status === 'approved') done(); else if (!quiet) { E.textContent = t('stillPending'); } } catch (er) { if (!quiet) E.textContent = er.code === 'offline' ? t('gateOffline') : er.message; } };
+        g.querySelector('#gCheck').onclick = () => check(false);
+        g.querySelector('#gPush')?.addEventListener('click', async ev => { try { await Sync.enablePush(); ev.currentTarget.innerHTML = icon('check') + esc(t('notifyOn')); ev.currentTarget.disabled = true; } catch (er) { E.textContent = er.message; } });
+        g.querySelector('#gOut').onclick = async () => { await Sync.signOut(); show('in'); };
+        clearInterval(gate._poll); gate._poll = setInterval(() => { if (mode === 'pending' && !document.hidden) check(true); else if (mode !== 'pending') clearInterval(gate._poll); }, 20000);
+      }
+      setTimeout(() => g.querySelector('input:not([value]), input[value=""]')?.focus({ preventScroll: true }), 120);
+    }
+    show(Sync.user() ? 'pending' : mode);
+  });
+}
+
 /* ================= cloud sync: account, members, photo requests ================= */
 const CL = { pending: 0 };
 function ago(ts) { if (!ts) return t('never'); const s = Math.round((Date.now() - ts) / 1000); return s < 60 ? t('justNow') : s < 3600 ? t('minAgo', { n: Math.round(s / 60) }) : new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }).format(ts); }
 function cloudRows() {
   const st = Sync.status(), chev = icon('chevR', 'chev');
-  if (!st.signedIn) return `<button class="rowbtn" id="cSign"><span class="ii">${icon('cloud')}</span><span class="tt"><b>${t('cloudOn')}</b><span>${esc(t('cloudOnD'))}</span></span>${chev}</button>`;
+  if (!st.signedIn) return '';
   const u = st.user, line = st.busy ? t('syncing') : st.lastErr ? (navigator.onLine ? t('syncErr') : t('syncOffline')) : t('syncedAgo', { x: ago(st.lastOk) }) + (st.pending ? ' · ' + t('syncPending', { n: st.pending }) : '');
   return `<div class="rowbtn" style="cursor:default"><span class="ii"${st.lastErr && !st.busy ? '' : ' style="background:var(--accent-soft);color:var(--accent)"'}>${icon('cloud')}</span><span class="tt"><b>${esc(u.name)}${u.role === 'owner' ? ` <small class="pill">${esc(t('owner'))}</small>` : ''}</b><span>${esc(u.email)} · <span id="cLine">${esc(line)}</span></span></span><button class="btn" id="cNow" style="min-height:38px;padding:0 14px">${icon('cloud')}${esc(t('syncNow'))}</button></div>
     ${u.role === 'owner' ? `<button class="rowbtn" id="cMembers"><span class="ii">${icon('users')}</span><span class="tt"><b>${t('members')}</b><span>${esc(t('membersD'))}</span></span>${CL.pending ? `<span class="badge">${CL.pending}</span>` : ''}${chev}</button>` : ''}
+    <button class="rowbtn" id="cNotif"><span class="ii">${icon('bell')}</span><span class="tt"><b>${t('notifs')}</b><span id="cPushSt">${esc(t('notifsD'))}</span></span>${chev}</button>
     <button class="rowbtn" id="cPass"><span class="ii">${icon('lock')}</span><span class="tt"><b>${t('changePass')}</b></span>${chev}</button>
     <button class="rowbtn" id="cOut"><span class="ii">${icon('logout')}</span><span class="tt"><b>${t('signOut')}</b><span>${esc(t('signOutD'))}</span></span></button>`;
 }
@@ -914,7 +1023,9 @@ function bindCloud() {
   $('#cNow')?.addEventListener('click', async e => { const b = e.currentTarget; b.disabled = true; try { await Sync.syncNow(); toast(t('syncDone'), 'cloud'); } catch (er) { toast(er.message || t('syncErr'), 'info'); } finally { b.disabled = false; } });
   $('#cMembers')?.addEventListener('click', membersSheet);
   $('#cPass')?.addEventListener('click', passwordSheet);
-  $('#cOut')?.addEventListener('click', async () => { if (await ask(t('signOut'), t('signOutB'), t('signOut'))) { await Sync.signOut(); renderMore(); toast(t('signedOut'), 'logout'); } });
+  $('#cNotif')?.addEventListener('click', notifSheet);
+  Sync.pushState().then(p => { const el = $('#cPushSt'); if (el) el.textContent = t('push_' + p); });
+  $('#cOut')?.addEventListener('click', async () => { if (await ask(t('signOut'), t('signOutB'), t('signOut'))) { await Sync.signOut(); location.reload(); } });
   if (Sync.user()?.role === 'owner') Sync.users().then(us => { const n = us.filter(u => u.status === 'pending').length; if (n !== CL.pending) { CL.pending = n; if (S.view === 'more') renderMore(); } }).catch(() => {});
 }
 Sync.onStatus(st => { const el = $('#cLine'); if (!el) return; el.textContent = st.busy ? t('syncing') : st.lastErr ? (st.online ? t('syncErr') : t('syncOffline')) : t('syncedAgo', { x: ago(st.lastOk) }) + (st.pending ? ' · ' + t('syncPending', { n: st.pending }) : ''); });
@@ -964,7 +1075,7 @@ async function membersSheet() {
     sh.body.querySelector('#mbList').innerHTML = us.map(u => `<div class="rowbtn" style="cursor:default;flex-wrap:wrap;row-gap:8px" data-u="${u.id}">
       <span class="ii">${icon(u.role === 'owner' ? 'shield' : 'user')}</span><span class="tt"><b>${esc(u.name)}${u.role === 'owner' ? ` <small class="pill">${esc(t('owner'))}</small>` : ''}</b><span><bdi>${esc(u.email)}</bdi> · ${esc(u.status === 'pending' ? t('stPending') : u.status === 'rejected' ? t('stRejected') : `${u.entries} ${u.entries === 1 ? t('entry') : t('entries')}`)}</span></span>
       ${u.role === 'owner' ? '' : u.status === 'pending' ? `<span style="display:flex;gap:6px;flex:none"><button class="btn primary" data-a="approve" style="min-height:38px;padding:0 12px">${icon('check')}${t('approve')}</button><button class="btn" data-a="reject" style="min-height:38px;padding:0 12px">${t('reject')}</button></span>`
-        : u.status === 'approved' ? `<span style="display:flex;gap:6px;flex:none"><button class="btn" data-a="view" style="min-height:38px;padding:0 12px">${icon('log')}${t('viewLog')}</button><button class="ib" data-a="remove" aria-label="${esc(t('removeUser'))}">${icon('trash')}</button></span>`
+        : u.status === 'approved' ? `<span style="display:flex;gap:6px;flex:none"><button class="btn" data-a="view" style="min-height:38px;padding:0 12px">${icon('log')}${t('viewLog')}</button><button class="ib" data-a="resetpass" aria-label="${esc(t('resetPassFor'))}" title="${esc(t('resetPassFor'))}">${icon('lock')}</button><button class="ib" data-a="remove" aria-label="${esc(t('removeUser'))}">${icon('trash')}</button></span>`
         : `<span style="display:flex;gap:6px;flex:none"><button class="btn" data-a="approve" style="min-height:38px;padding:0 12px">${t('approve')}</button><button class="ib" data-a="remove" aria-label="${esc(t('removeUser'))}">${icon('trash')}</button></span>`}</div>`).join('');
     stagger(sh.body.querySelector('#mbList'));
   };
@@ -973,6 +1084,11 @@ async function membersSheet() {
     if (b.dataset.a === 'view') return memberLog(id, name);
     if (b.dataset.a === 'remove' && !await ask(t('removeUser'), t('removeUserB', { x: name }), t('removeUser'), true)) return;
     if (b.dataset.a === 'reject' && !await ask(t('reject'), t('rejectB', { x: name }), t('reject'), true)) return;
+    if (b.dataset.a === 'resetpass') {
+      if (!await ask(t('resetPassFor'), t('resetPassB', { x: name }), t('resetPassGo'), true)) return;
+      try { const r = await Sync.setUser(id, 'resetpass'); await ask(t('tempPassT'), t('tempPassB', { x: name, p: r.temp }), 'OK'); } catch (er) { toast(er.message, 'info'); }
+      return;
+    }
     b.disabled = true; try { await Sync.setUser(id, b.dataset.a); toast(t(b.dataset.a === 'approve' ? 'approvedT' : b.dataset.a === 'reject' ? 'rejectedT' : 'removedT', { x: name }), 'check'); } catch (er) { toast(er.message, 'info'); }
     await paint(); if (S.view === 'more') renderMore();
   };
@@ -993,6 +1109,24 @@ async function memberLog(id, name) {
   }
   sh.body.onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; const a = acts.find(x => (x.files || []).includes(b.dataset.f)); const list = a.files.map(f => L.files.get(f)).filter(r => r?.image); const r = L.files.get(b.dataset.f); if (r.image) openViewer(list, list.indexOf(r), b.querySelector('img')); else openDoc(r); };
   sh.onClose = () => { urls.forEach(u => URL.revokeObjectURL(u)); };
+}
+async function notifSheet() {
+  const st = await Sync.pushState();
+  const sh = openSheet({ title: t('notifs'), html: `
+    <div class="group" style="margin-bottom:16px"><div class="rowbtn" style="cursor:default"><span class="ii">${icon('bell')}</span><span class="tt"><b>${t('pushOnPhone')}</b><span id="nSt">${esc(t('push_' + st))}</span></span>${st === 'unsupported' || st === 'denied' ? '' : `<button class="switch" id="nSw" role="switch" aria-checked="${st === 'on'}" aria-label="${esc(t('pushOnPhone'))}"></button>`}</div></div>
+    <p class="hint" style="margin:0 0 12px">${esc(t('pushHint'))}</p>
+    <div id="nList" class="group"><div class="rowbtn" style="cursor:default">${esc(t('loading'))}</div></div>` });
+  sh.body.querySelector('#nSw')?.addEventListener('click', async e => { const sw = e.currentTarget; const on = sw.getAttribute('aria-checked') !== 'true'; try { const r = on ? await Sync.enablePush() : await Sync.disablePush(); sw.setAttribute('aria-checked', r === 'on'); sh.body.querySelector('#nSt').textContent = t('push_' + r); if (S.view === 'more') renderMore(); } catch (er) { toast(er.message, 'info'); } });
+  try {
+    const ns = await Sync.notifications();
+    sh.body.querySelector('#nList').innerHTML = ns.length ? ns.map(n => `<div class="rowbtn" style="cursor:default"><span class="ii">${icon(NICON[n.kind] || 'bell')}</span><span class="tt"><b>${esc(n.title)}</b><span>${esc(n.body)} · ${esc(ago(n.created))}</span></span></div>`).join('') : `<div class="rowbtn" style="cursor:default"><span class="tt"><span>${esc(t('noNotifs'))}</span></span></div>`;
+  } catch (e) { sh.body.querySelector('#nList').innerHTML = `<div class="rowbtn" style="cursor:default">${esc(e.message)}</div>`; }
+}
+const NICON = { tag: 'users', signup: 'user', approved: 'check', reset: 'lock', orig_req: 'upload' };
+function onNotify(ns) {
+  const n = ns[0]; if (!n) return;
+  toast(n.title + (n.body ? ' — ' + n.body : ''), NICON[n.kind] || 'bell');
+  if (n.kind === 'signup' && S.view === 'more') renderMore();
 }
 // someone asked this phone for originals, but the browser needs a tap to re-open the files
 function inboxBar(items) {
@@ -1060,10 +1194,24 @@ function renderAll() { renderTop(); renderLog(); renderCal(); renderProg(); rend
     applyLook(); paintStatic();
     await load();
   } catch (e) { $('#vLog').innerHTML = `<div class="sec"><div class="empty">${icon('info')}<b>Storage</b>${esc(t('storageBlocked'))}</div></div>`; return; }
+  setupUpdates();
+  const u = await Sync.init({ t, toast, original, onRemote: async () => { await load(); if (!document.body.classList.contains('gated')) renderAll(); }, onInbox: inboxBar, onOriginal: () => {}, onNotify, onSignedOut: () => location.reload() });
+  if (!u || u.status !== 'approved') { await gate(); await load(); }
+  else Sync.refreshMe().catch(() => {});
   renderAll(); go(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'log', false);
   Cats.init({ t, playIcon }); if (S.cats) setTimeout(() => Cats.set({ on: true, sound: S.catSound, count: S.catCount }), 1200);
   if (!S.profile?.training_center) setTimeout(() => profileSheet(true), 350);
   try { if (navigator.storage?.persist && !(await navigator.storage.persisted())) navigator.storage.persist(); } catch {}
-  setupUpdates();
-  Sync.init({ t, toast, original, onRemote: async () => { await load(); renderAll(); }, onInbox: inboxBar, onOriginal: () => {} });
+  if (Sync.pushSupported() && Notification.permission === 'default' && !ls.get('pushAsked')) setTimeout(() => pushOffer(), 4000);
 })();
+// one gentle offer to turn on notifications (the browser only allows asking after a tap)
+function pushOffer() {
+  if (document.querySelector('.sheet.on, .dlg') || $('#pushBar')) return;
+  ls.set('pushAsked', '1');
+  const bar = document.createElement('div'); bar.id = 'pushBar'; bar.className = 'updbar'; bar.setAttribute('role', 'status');
+  bar.innerHTML = `<span>${esc(t('pushOffer'))}</span><button class="btn" id="pbGo">${icon('bell')}${esc(t('turnOn'))}</button><button class="ib" id="pbX" aria-label="${esc(t('later'))}">${icon('x')}</button>`;
+  document.body.append(bar); requestAnimationFrame(() => bar.classList.add('on'));
+  const close = () => { bar.classList.remove('on'); setTimeout(() => bar.remove(), 500); };
+  bar.querySelector('#pbGo').onclick = async () => { try { await Sync.enablePush(); toast(t('notifyOn'), 'bell'); } catch (e) { toast(e.message, 'info'); } close(); };
+  bar.querySelector('#pbX').onclick = close;
+}

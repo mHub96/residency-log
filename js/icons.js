@@ -44,6 +44,7 @@ const P = {
   users:    ['bounce', '<circle cx="9" cy="8.5" r="3.3"/><path d="M3 19.5a6 6 0 0 1 12 0"/><path d="M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.5 14.4a6 6 0 0 1 3.5 5.1"/>'],
   lock:     ['pop', '<rect x="5" y="10.5" width="14" height="10" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/><circle class="dot" cx="12" cy="15.5" r="1.2"/>'],
   logout:   ['nudgeR', '<path d="M14.5 4.5H18a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5h-3.5"/><path class="ar" d="M10 16.5 5.5 12 10 7.5M5.5 12H15"/>'],
+  bell:     ['wiggle', '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z"/><path class="dot" d="M10 20.5a2 2 0 0 0 4 0"/>'],
   // categories
   attendance:     ['bounce', '<circle cx="9.5" cy="8" r="3.6"/><path d="M3 20a6.5 6.5 0 0 1 13 0"/><path class="stroke" d="m15.5 11.2 2 2 4-4"/>'],
   lecture:        ['bounce', '<rect x="2.5" y="3.5" width="19" height="12.5" rx="1.8"/><path d="M8 21h8M12 16v5"/><path class="pg" d="M6.5 8h7M6.5 11h10"/>'],

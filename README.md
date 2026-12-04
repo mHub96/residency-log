@@ -34,11 +34,19 @@ Bump the version in **two places** — `VERSION` in `sw.js` and `APP_VERSION` in
 Open copies of the app detect the new version (on launch, when brought back to the foreground, and every 20 minutes),
 show a "A new version of the app is ready — Refresh" banner, and More → About has **Check for updates / Update now**.
 
-## Cloud sync (optional)
-Sign in under **More → Cloud sync**. The phone stays the main copy and works offline; entries, signatures, profile and targets
-sync through a Cloudflare Worker (`worker/index.js`) backed by D1. Only small photo previews are uploaded — originals stay on the
-phone they were added from, and anyone allowed to see an entry can ask that phone to send the original (it travels through a
-one-hour KV relay and is shown in memory only).
+## Accounts, sharing and sync
+Signing in is required — nothing (including `/v1/`) opens otherwise. The first account is the owner (needs the setup code);
+every later sign-up waits for the owner's approval. A phone that has signed in to an account is remembered: on it,
+"Forgot password" sets a new password straight away and the owner is notified. The owner can also issue a temporary password.
 
-Accounts: the first account is the owner (needs the setup code); every later sign-up waits for the owner's approval.
-The owner can read every member's log. API: `https://residency-log-api.mrjps5-001.workers.dev`.
+**Shared activities.** Tag teammates at the top of any activity (only real, approved members can be added). Tagged members
+get it in their log and a push notification, and anyone of them can edit it — edits reach everyone. Deleting removes it only
+from your own log (and your tag); being tagged again brings it back. Each activity shows its creator at the bottom.
+Tags and creators are never printed in the PDF report.
+
+**Attachments** stay on the phone they were added from; teammates' phones fetch them automatically through a one-hour KV
+relay (the next time the holding phone is online with the app open) and keep their own copy.
+
+**Push notifications** (Web Push, VAPID): tags, sign-ups, approvals, password resets, attachment requests.
+
+Backend: Cloudflare Worker `worker/index.js` + D1 (`worker/schema.sql`) + KV. API: `https://residency-log-api.mrjps5-001.workers.dev`.

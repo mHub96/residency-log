@@ -320,3 +320,49 @@ textarea.inp{min-height:108px;resize:vertical;line-height:1.5}
 #mlBody .ii{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--kc) 14%,transparent);color:var(--kc);flex:none}
 #mlBody .gallery img:not([src]){opacity:0}
 #vFoot button#vAsk{font:inherit;font-weight:700;color:inherit;text-decoration:underline;background:none;border:0;padding:0 4px;cursor:pointer}
+/* sign-in gate */
+body.gated > :not(.gate):not(script):not(#toast):not(.dlg){display:none!important}
+.gate{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:calc(var(--safe-t,0px) + 18px) 16px calc(var(--safe-b,0px) + 18px);overflow-y:auto;background:radial-gradient(120% 70% at 50% -10%,var(--accent-soft),transparent 60%),var(--bg);animation:gIn .5s cubic-bezier(.2,.8,.2,1)}
+.gate.out{opacity:0;transform:scale(1.02);transition:opacity .4s,transform .4s}
+@keyframes gIn{from{opacity:0}to{opacity:1}}
+.gcard{position:relative;width:min(440px,100%);background:var(--surface);border:1px solid var(--line);border-radius:calc(var(--radius) + 6px);box-shadow:var(--shadow-lg);padding:26px 22px 14px;animation:gCard .6s cubic-bezier(.2,.9,.25,1.1)}
+@keyframes gCard{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}
+.gcard.shake{animation:shake .42s}
+.gbrand{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.gbrand .mark{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:var(--accent);color:var(--accent-ink);flex:none}
+.gbrand .mark .ic{width:26px;height:26px}
+.gbrand h1{margin:0;font:var(--display-wt) 24px var(--f-display);line-height:1.1}
+.gbrand p{margin:3px 0 0;color:var(--mute);font-size:13px}
+.gbody h2{margin:6px 0 4px;font:var(--display-wt) 21px var(--f-display)}
+.gbody>.hint{margin:0 0 16px}
+.gbody .err{color:var(--danger,#c0392b);min-height:1.3em;margin:6px 0 10px;font-size:13.5px;font-weight:600}
+.glinks{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:14px 0 4px}
+.linkbtn{background:none;border:0;padding:6px 2px;color:var(--accent);font:inherit;font-weight:700;font-size:14px;cursor:pointer}
+.glang{position:absolute;top:12px;inset-inline-end:12px;width:auto;padding:0 10px;gap:4px;display:flex;align-items:center}
+.glang b{font-size:13px}
+.gwait{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);margin:6px 0 10px}
+.gwait .ic{width:32px;height:32px;animation:gPulse 2.4s ease-in-out infinite}
+@keyframes gPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+.gcard .foot{margin:16px 0 0;text-align:center}
+.gowner summary{cursor:pointer;margin-top:4px}
+/* tags */
+.tagbox{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:48px;padding:6px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface2);cursor:text;transition:border-color .2s,box-shadow .2s}
+.tagbox:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.tagbox.shake{animation:shake .42s;border-color:var(--danger,#c0392b)}
+.tchips{display:contents}
+.tchip{display:inline-flex;align-items:center;gap:4px;padding:4px 6px 4px 10px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:13.5px;animation:popIn .25s cubic-bezier(.3,1.4,.5,1)}
+[dir=rtl] .tchip{padding:4px 10px 4px 6px}
+.tchip button{width:22px;height:22px;border-radius:50%;border:0;background:transparent;color:inherit;display:grid;place-items:center;padding:0;cursor:pointer}
+.tchip button .ic{width:14px;height:14px}
+.tagin{flex:1;min-width:120px;border:0;outline:0;background:transparent;font:inherit;font-size:15px;color:var(--ink);padding:6px 4px}
+.tagsug{position:absolute;inset-inline:0;top:calc(100% + 6px);z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);box-shadow:var(--shadow-lg);padding:4px;max-height:240px;overflow:auto}
+.tagsug button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;text-align:start;cursor:pointer}
+.tagsug button[aria-selected=true],.tagsug button:hover{background:var(--accent-soft)}
+.tagsug button small{display:block;color:var(--mute);font-size:12px}
+.tagsug .none{padding:10px;color:var(--mute);font-size:13.5px}
+.tagline{display:flex;align-items:flex-start;gap:8px;margin:0 0 14px;color:var(--mute)}
+.tagline>.ic{width:18px;height:18px;margin-top:5px;flex:none}
+.tagline>span{display:flex;flex-wrap:wrap;gap:6px}
+.tagline .tchip{padding:4px 10px}
+.creator{display:flex;align-items:center;gap:8px;margin:18px 0 2px;padding-top:12px;border-top:1px dashed var(--line);color:var(--mute);font-size:13px}
+.creator .ic{width:16px;height:16px;flex:none}

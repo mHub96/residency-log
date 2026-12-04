@@ -1,35 +1,46 @@
-// Residency Log — cloud sync (Cloudflare Worker + D1). © Ph. Hanan Abdulameer.
+// Residency Log — accounts & cloud sync (Cloudflare Worker + D1). © Ph. Hanan Abdulameer.
 //
-// • The phone stays the main copy and works offline. Every local write is queued (outbox) and pushed; changes made on other
-//   devices are pulled. Conflicts: the most recent edit wins.
-// • Photos: only small thumbnails go to the cloud. Originals stay on the phone they were added on. Anyone allowed to see the entry
-//   can *ask* for an original; the phone that holds it sends it through a one-hour relay the next time it is online with the app
-//   open, and the photo is then shown to the person who asked (kept in memory only, never stored on their device).
+// • Signing in is required to use the app. The phone keeps a full offline copy; every local write is queued and pushed,
+//   and changes from other devices and teammates are pulled. Conflicts: the latest edit wins.
+// • Remembered phones: each sign-in stores a private key for that account on this phone (kept after signing out), which lets
+//   "Forgot password" reset the password right here. The owner is notified.
+// • Shared activities: tagging people adds the activity to their logs. Any member can edit it; deleting it removes it from
+//   your log only (and your tag). Attachments stay on the phone they were added from; teammates' phones fetch them
+//   automatically through a short-lived relay and keep their own copy.
+// • Push notifications: tags, sign-ups, approvals, password resets and attachment requests.
 import * as db from './db.js';
 
-export const API = (() => { try { return localStorage.getItem('rl.api') || 'https://residency-log-api.mrjps5-001.workers.dev'; } catch { return 'https://residency-log-api.mrjps5-001.workers.dev'; } })();   // rl.api: local testing only
-const LS = 'rl.sync', SYNC_KV = ['profile', 'targets', 'yearStart', 'supervisor', 'resSig'];
-const OUT = 'syncOutbox', REV = 'syncRev';
-let H = {};                    // hooks from app: t, toast, onRemote(), myName
+const DEFAULT_API = 'https://residency-log-api.mrjps5-001.workers.dev';
+export const API = (() => { try { return localStorage.getItem('rl.api') || DEFAULT_API; } catch { return DEFAULT_API; } })();   // rl.api: local testing only
+const LS = 'rl.sync', TRUST = 'rl.trust', SYNC_KV = ['profile', 'targets', 'yearStart', 'supervisor', 'resSig'];
+const OUT = 'syncOutbox', REV = 'syncRev', PEOPLE = 'people', NSEEN = 'notifSeen';
+let H = {};
 let sess = null;               // {token, device, user}
 let outbox = { acts: {}, files: {}, kv: {}, thumbs: {} };
 let applying = false, timer = null, running = null, lastOk = 0, lastErr = '';
-const relayed = new Map();     // fileId → File (originals received this session)
-const waiting = new Map();     // requestId → {fileId, user, resolve}
+let people = [];               // [{id, name}] approved members, for names and tagging
+const fetched = new Set();     // teammates' attachments already asked for this session
+const waiting = new Map();     // requestId → {fileId, name, resolve, reject, keep}
 const listeners = new Set();
 
 const now = () => Date.now();
 const emit = () => listeners.forEach(f => { try { f(status()); } catch {} });
 export const onStatus = f => { listeners.add(f); return () => listeners.delete(f); };
-export const status = () => ({ signedIn: !!sess, user: sess?.user || null, device: sess?.device || null, lastOk, lastErr, busy: !!running, pending: pendingCount(), online: navigator.onLine });
+export const status = () => ({ signedIn: !!sess, approved: sess?.user?.status === 'approved', user: sess?.user || null, device: sess?.device || null, lastOk, lastErr, busy: !!running, pending: pendingCount(), online: navigator.onLine });
 const pendingCount = () => Object.keys(outbox.acts).length + Object.keys(outbox.files).length + Object.keys(outbox.kv).length + Object.keys(outbox.thumbs).length;
+const queued = () => Object.keys(outbox.acts).length + Object.keys(outbox.files).length + Object.keys(outbox.kv).length;
 export const user = () => sess?.user || null;
+export const me = () => sess?.user?.id || null;
+export const isApproved = () => sess?.user?.status === 'approved';
 export const device = () => sess?.device || localDevice();
+export const peopleList = () => people;
+export const nameOf = id => id === me() ? (sess?.user?.name || '') : (people.find(p => p.id === id)?.name || '');
 function localDevice() { let d = localStorage.getItem('rl.device'); if (!d) { d = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('rl.device', d); } return d; }
 function deviceName() { const ua = navigator.userAgent; const m = ua.match(/\(([^)]+)\)/); return (/(Android|iPhone|iPad|Windows|Mac OS X|Linux)/.exec(m?.[1] || '')?.[1] || 'Device') + ' · ' + (/(Edg|Chrome|Firefox|Safari)\//.exec(ua)?.[1] || 'Browser'); }
+const trustMap = () => { try { return JSON.parse(localStorage.getItem(TRUST) || '{}'); } catch { return {}; } };
 
 /* ---------------- HTTP ---------------- */
-class ApiError extends Error { constructor(status, code, msg) { super(msg || code); this.status = status; this.code = code; } }
+export class ApiError extends Error { constructor(status, code, msg) { super(msg || code); this.status = status; this.code = code; } }
 async function call(path, { method = 'GET', body, raw, headers = {} } = {}) {
   const h = { ...headers }; if (sess?.token) h.Authorization = 'Bearer ' + sess.token; h['X-Device'] = device();
   let b = body; if (body !== undefined && !raw) { h['Content-Type'] = 'application/json'; b = JSON.stringify(body); }
@@ -37,7 +48,7 @@ async function call(path, { method = 'GET', body, raw, headers = {} } = {}) {
   if (raw === 'response') { if (!r.ok) { const j = await r.json().catch(() => ({})); throw new ApiError(r.status, j.error, j.message); } return r; }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
-    if (r.status === 401 && sess) { signOutLocal(); H.toast?.(H.t?.('syncSignedOut') || 'Signed out', 'info'); }
+    if (r.status === 401 && sess && path !== '/api/password') { signOutLocal(); H.onSignedOut?.(); }
     throw new ApiError(r.status, j.error, j.message);
   }
   return j;
@@ -45,50 +56,60 @@ async function call(path, { method = 'GET', body, raw, headers = {} } = {}) {
 
 /* ---------------- outbox ---------------- */
 async function saveOutbox() { await db.rawKvSet(OUT, outbox); emit(); }
-function mark(kind, key) { if (applying || !sess) return; outbox[kind][key] = now(); saveOutbox(); schedule(1500); }
+function mark(kind, key) { if (applying || !isApproved()) return; outbox[kind][key] = now(); saveOutbox(); schedule(1500); }
 db.onChange((st, k) => {
-  if (applying || !sess) return;
+  if (applying || !isApproved()) return;
   if (st === 'acts') mark('acts', k);
   else if (st === 'files') { mark('files', k); outbox.thumbs[k] = now(); }
   else if (st === 'kv' && SYNC_KV.includes(k)) mark('kv', k);
 });
-async function markEverything() { // first sign-in on a device that already has data: upload it all
+async function markEverything() { // data from before this phone ever signed in becomes this account's
   const [acts, files] = await Promise.all([db.all('acts'), db.all('files')]);
-  const t0 = now();
+  const t0 = now(), mine = me();
+  applying = true;
+  try { for (const a of acts) if (!a.creator) { a.creator = mine; a.tags = a.tags || []; await db.rawPut('acts', a); } } finally { applying = false; }
   acts.forEach(a => outbox.acts[a.id] = a.updated || a.created || t0);
-  files.filter(f => !f.origin || f.origin === device()).forEach(f => { outbox.files[f.id] = t0; if (f.thumb) outbox.thumbs[f.id] = t0; });
+  files.forEach(f => { outbox.files[f.id] = t0; if (f.thumb) outbox.thumbs[f.id] = t0; });
   for (const k of SYNC_KV) if (await db.kvGet(k) != null) outbox.kv[k] = t0;
   await saveOutbox();
 }
+async function wipeLocal() { // a different account signs in on this phone: the previous account's copy goes (it lives in the cloud)
+  for (const st of ['acts', 'files']) await db.clear(st);
+  for (const k of [...SYNC_KV, OUT, REV, PEOPLE, NSEEN]) await db.rawKvSet(k, undefined);
+  outbox = { acts: {}, files: {}, kv: {}, thumbs: {} };
+}
 
 /* ---------------- sync ---------------- */
-export function schedule(ms = 0) { clearTimeout(timer); if (sess) timer = setTimeout(() => syncNow().catch(() => {}), ms); }
+export function schedule(ms = 0) { clearTimeout(timer); if (isApproved()) timer = setTimeout(() => syncNow().catch(() => {}), ms); }
 export async function syncNow() {
-  if (!sess) return; if (running) return running;
+  if (!isApproved()) return; if (running) return running;
   running = (async () => {
     emit();
     try {
-      for (let round = 0; round < 6; round++) {
+      for (let round = 0; round < 8; round++) {
         const snap = JSON.parse(JSON.stringify({ acts: outbox.acts, files: outbox.files, kv: outbox.kv }));
+        const aIds = Object.keys(snap.acts).slice(0, 250), fIds = Object.keys(snap.files).slice(0, 250), kIds = Object.keys(snap.kv);
         const changes = { acts: [], files: [], state: [] };
-        for (const [id, ts] of Object.entries(snap.acts).slice(0, 400)) { const a = await db.get('acts', id); changes.acts.push(a ? { id, data: a, updated: Math.max(ts, a.updated || 0) } : { id, deleted: true, updated: ts }); }
-        for (const [id, ts] of Object.entries(snap.files).slice(0, 400)) { const f = await db.get('files', id); changes.files.push(f ? { id, meta: metaOf(f), updated: ts, device: f.origin || device() } : { id, deleted: true, updated: ts }); }
-        for (const [k, ts] of Object.entries(snap.kv)) changes.state.push({ k, v: (await db.kvGet(k)) ?? null, updated: ts });
+        for (const id of aIds) { const a = await db.get('acts', id), ts = snap.acts[id]; changes.acts.push(a ? { id, data: a, updated: Math.max(ts, a.updated || 0) } : { id, deleted: true, updated: ts }); }
+        for (const id of fIds) { const f = await db.get('files', id), ts = snap.files[id]; if (f && f.owner && f.owner !== me()) continue; changes.files.push(f ? { id, meta: metaOf(f), updated: ts, device: f.origin || device() } : { id, deleted: true, updated: ts }); }
+        for (const k of kIds) changes.state.push({ k, v: (await db.kvGet(k)) ?? null, updated: snap.kv[k] });
         const since = (await db.kvGet(REV)) || 0;
         const res = await call('/api/sync', { method: 'POST', body: { since, changes, deviceName: deviceName() } });
-        // clear what was sent (unless it changed again meanwhile)
-        for (const c of changes.acts) if (outbox.acts[c.id] === snap.acts[c.id]) delete outbox.acts[c.id];
-        for (const c of changes.files) if (outbox.files[c.id] === snap.files[c.id]) delete outbox.files[c.id];
-        for (const c of changes.state) if (outbox.kv[c.k] === snap.kv[c.k]) delete outbox.kv[c.k];
+        for (const id of aIds) if (outbox.acts[id] === snap.acts[id]) delete outbox.acts[id];
+        for (const id of fIds) if (outbox.files[id] === snap.files[id]) delete outbox.files[id];
+        for (const k of kIds) if (outbox.kv[k] === snap.kv[k]) delete outbox.kv[k];
         await saveOutbox();
         const changed = await apply(res);
-        await db.rawKvSet(REV, res.rev);
+        // an edit was refused (a later edit exists, or I was untagged meanwhile): pull everything again to get the server's copy
+        await db.rawKvSet(REV, res.conflicts?.length ? 0 : res.rev);
         if (changed) H.onRemote?.();
-        if (!res.more && !Object.keys(outbox.acts).length && !Object.keys(outbox.files).length && !Object.keys(outbox.kv).length) break;
+        if (!res.more && !res.conflicts?.length && !queued()) break;
       }
       await pushThumbs();
-      await serveInbox(false);
-      await pollWaiting();
+      await serveInbox(false).catch(() => {});
+      await fetchShared().catch(() => {});
+      await pollWaiting().catch(() => {});
+      await checkNotifications().catch(() => {});
       lastOk = now(); lastErr = '';
     } catch (e) { lastErr = e.message || String(e); if (e.code !== 'offline') console.warn('sync', e); throw e; }
     finally { running = null; emit(); }
@@ -100,24 +121,25 @@ const metaOf = f => ({ name: f.name, type: f.type, size: f.size, lastModified: f
 async function apply(res) {
   applying = true; let changed = false;
   try {
+    if (res.people) { if (JSON.stringify(res.people) !== JSON.stringify(people)) changed = true; people = res.people; await db.rawKvSet(PEOPLE, people); }
+    const gone = [];
     for (const a of res.acts) {
-      if (outbox.acts[a.id]) continue;               // a newer local edit is waiting to go up
-      if (a.deleted) { if (await db.get('acts', a.id)) { await db.rawDel('acts', a.id); changed = true; } continue; }
+      if (outbox.acts[a.id]) continue;
+      if (a.deleted) { const cur = await db.get('acts', a.id); if (cur) { await db.rawDel('acts', a.id); gone.push(...(cur.files || [])); changed = true; } continue; }
       const cur = await db.get('acts', a.id);
       if (!cur || JSON.stringify(cur) !== JSON.stringify(a.data)) { await db.rawPut('acts', a.data); changed = true; }
     }
     for (const f of res.files) {
       if (outbox.files[f.id]) continue;
-      if (f.deleted) { if (await db.get('files', f.id)) { await db.rawDel('files', f.id); changed = true; } continue; }
       const cur = await db.get('files', f.id);
-      if (cur && (!cur.origin || cur.origin === device())) { // ours: keep the handle & thumbnail, only adopt metadata
-        const merged = { ...cur, ...f.meta, origin: cur.origin || device() };
-        if (JSON.stringify(metaOf(cur)) !== JSON.stringify(metaOf(merged))) { await db.rawPut('files', merged); changed = true; }
-        continue;
-      }
-      const rec = { id: f.id, ...f.meta, origin: f.device || 'unknown', handle: null, thumb: cur?.thumb || null };
+      if (cur && (!cur.origin || cur.origin === device()) && (!f.owner || f.owner === me())) continue;   // our own attachment on this phone
+      const rec = { ...(cur || {}), id: f.id, ...f.meta, origin: f.device || 'unknown', owner: f.owner, handle: null, thumb: cur?.thumb || null };
       if (!rec.thumb && f.thumb) rec.thumb = await fetchThumb(f.id).catch(() => null);
-      await db.rawPut('files', rec); changed = true;
+      if (!cur || JSON.stringify(metaOf(cur)) !== JSON.stringify(metaOf(rec)) || (!cur.thumb && rec.thumb)) { await db.rawPut('files', rec); changed = true; }
+    }
+    if (gone.length) { // attachments of activities that left my log, unless another of my activities still uses them
+      const still = new Set((await db.all('acts')).flatMap(a => a.files || []));
+      for (const id of gone) if (!still.has(id)) await db.rawDel('files', id);
     }
     for (const s of res.state) {
       if (outbox.kv[s.k]) continue;
@@ -127,120 +149,185 @@ async function apply(res) {
   } finally { applying = false; }
   return changed;
 }
-async function fetchThumb(id, user) {
-  const r = await call(`/api/thumb/${encodeURIComponent(id)}${user ? '?user=' + user : ''}`, { raw: 'response' });
-  return await r.blob();
-}
+async function fetchThumb(id) { const r = await call(`/api/thumb/${encodeURIComponent(id)}`, { raw: 'response' }); return await r.blob(); }
 async function pushThumbs() {
   for (const id of Object.keys(outbox.thumbs)) {
+    if (outbox.files[id]) continue;   // its metadata goes first
     const ts = outbox.thumbs[id], f = await db.get('files', id);
-    if (f?.thumb && (!f.origin || f.origin === device())) {
-      if (Object.keys(outbox.files).includes(id)) continue; // metadata must exist first
-      await call(`/api/thumb/${encodeURIComponent(id)}`, { method: 'PUT', body: f.thumb, raw: true, headers: { 'Content-Type': f.thumb.type || 'image/jpeg' } });
+    if (f?.thumb && (!f.owner || f.owner === me()) && (!f.origin || f.origin === device())) {
+      try { await call(`/api/thumb/${encodeURIComponent(id)}`, { method: 'PUT', body: f.thumb, raw: true, headers: { 'Content-Type': f.thumb.type || 'image/jpeg' } }); }
+      catch (e) { if (e.status !== 403 && e.status !== 413) throw e; }
     }
     if (outbox.thumbs[id] === ts) delete outbox.thumbs[id];
   }
   await saveOutbox();
 }
+// Teammates' attachments: fetch each from the phone that holds it, and keep a copy on this phone
+async function fetchShared() {
+  for (const f of await db.all('files')) {
+    if (f.blob || !f.owner || f.owner === me() || fetched.has(f.id)) continue;
+    fetched.add(f.id);
+    requestOriginal(f, { keep: true }).catch(() => fetched.delete(f.id));
+  }
+}
 
 /* ---------------- account ---------------- */
-async function start(s, { fresh }) {
-  sess = s; localStorage.setItem(LS, JSON.stringify(s)); emit();
-  if (fresh) {
-    // a different account than last time on this device? start its pull from scratch
-    const last = localStorage.getItem('rl.syncUser');
-    if (last !== s.user.id) { await db.rawKvSet(REV, 0); localStorage.setItem('rl.syncUser', s.user.id); }
-    await markEverything();
+async function start(r) {
+  const prev = localStorage.getItem('rl.syncUser');
+  sess = { token: r.token, device: r.device, user: r.user };
+  localStorage.setItem(LS, JSON.stringify(sess));
+  if (r.deviceSecret) { const t = trustMap(); t[r.user.email] = { device: r.device, secret: r.deviceSecret, user: r.user.id }; localStorage.setItem(TRUST, JSON.stringify(t)); }
+  await db.rawKvSet('syncSession', { token: r.token, api: API, device: r.device });   // read by the service worker for push
+  if (prev !== r.user.id) {
+    if (prev) await wipeLocal();
+    await db.rawKvSet(REV, 0); localStorage.setItem('rl.syncUser', r.user.id);
+    if (isApproved()) { await markEverything(); localStorage.setItem('rl.adopted.' + r.user.id, '1'); }
   }
-  schedule(0);
-}
-export async function register({ email, password, name, setupCode }) {
-  const r = await call('/api/register', { method: 'POST', body: { email, password, name, setupCode, device: localDevice(), deviceName: deviceName() } });
-  if (r.token) await start({ token: r.token, device: r.device, user: r.user }, { fresh: true });
-  return r.status;
-}
-export async function signIn({ email, password }) {
-  const r = await call('/api/login', { method: 'POST', body: { email, password, device: localDevice(), deviceName: deviceName() } });
-  await start({ token: r.token, device: r.device, user: r.user }, { fresh: true });
+  emit(); watch();
+  if (isApproved()) schedule(0);
   return r.user;
 }
-function signOutLocal() { sess = null; localStorage.removeItem(LS); clearTimeout(timer); emit(); }
-export async function signOut() { try { await call('/api/logout', { method: 'POST' }); } catch {} signOutLocal(); }
+export async function register({ email, password, name, setupCode }) {
+  return start(await call('/api/register', { method: 'POST', body: { email, password, name, setupCode, device: localDevice(), deviceName: deviceName() } }));
+}
+export async function signIn({ email, password }) {
+  return start(await call('/api/login', { method: 'POST', body: { email, password, device: localDevice(), deviceName: deviceName() } }));
+}
+// Forgot password: possible only on a phone that has signed in to that account before
+export const canResetHere = email => !!trustMap()[String(email || '').trim().toLowerCase()];
+export async function forgotCheck(email) {
+  const e = String(email || '').trim().toLowerCase(), t = trustMap()[e];
+  if (!t) throw new ApiError(403, 'untrusted', H.t?.('notRemembered'));
+  return call('/api/forgot', { method: 'POST', body: { email: e, device: t.device, secret: t.secret } });
+}
+export async function forgotReset(email, password) {
+  const e = String(email || '').trim().toLowerCase(), t = trustMap()[e];
+  if (!t) throw new ApiError(403, 'untrusted', H.t?.('notRemembered'));
+  return start(await call('/api/forgot', { method: 'POST', body: { email: e, device: t.device, secret: t.secret, password, deviceName: deviceName() } }));
+}
+export async function refreshMe() {
+  const r = await call('/api/me'); if (!sess) return null;
+  const was = sess.user.status; sess.user = r.user; localStorage.setItem(LS, JSON.stringify(sess));
+  if (was !== 'approved' && r.user.status === 'approved') {
+    if (!localStorage.getItem('rl.adopted.' + r.user.id)) { await markEverything(); localStorage.setItem('rl.adopted.' + r.user.id, '1'); }
+    schedule(0);
+  }
+  emit(); return r.user;
+}
+function signOutLocal() { sess = null; localStorage.removeItem(LS); db.rawKvSet('syncSession', undefined); clearTimeout(timer); emit(); }
+export async function signOut() {
+  let endpoint; try { endpoint = (await (await navigator.serviceWorker?.getRegistration())?.pushManager.getSubscription())?.endpoint; } catch {}
+  try { await call('/api/logout', { method: 'POST', body: { endpoint } }); } catch {}
+  signOutLocal();
+}
 export const changePassword = (old, password) => call('/api/password', { method: 'POST', body: { old, password } });
+export const directory = async () => { const r = await call('/api/directory'); people = r.people.map(p => ({ id: p.id, name: p.name })); await db.rawKvSet(PEOPLE, people); return r.people; };
 
 /* ---------------- owner ---------------- */
 export const users = async () => (await call('/api/users')).users;
 export const setUser = (id, act) => call(`/api/users/${id}/${act}`, { method: 'POST' });
 export async function logOf(userId) {
   const r = await call('/api/log?user=' + encodeURIComponent(userId));
-  return { acts: r.acts.filter(a => !a.deleted).map(a => a.data), files: new Map(r.files.filter(f => !f.deleted).map(f => [f.id, { id: f.id, ...f.meta, origin: f.device, thumb: null, hasThumb: f.thumb, owner: userId }])), state: Object.fromEntries(r.state.map(s => [s.k, s.v])) };
+  return { acts: r.acts.filter(a => !a.deleted).map(a => a.data), files: new Map(r.files.map(f => [f.id, { id: f.id, ...f.meta, origin: f.device, owner: f.owner, thumb: null, hasThumb: f.thumb }])) };
 }
-export const thumbOf = (userId, fileId) => fetchThumb(fileId, userId);
+export const thumbOf = (_userId, fileId) => fetchThumb(fileId);
 
-/* ---------------- originals on demand ---------------- */
+/* ---------------- originals ---------------- */
+const relayed = new Map();
 export const relayedFile = id => relayed.get(id) || null;
-// Is this record's original on another device? (only then is "ask the phone" meaningful)
-export const isRemote = r => !!sess && !!r && ((r.origin && r.origin !== device()) || !!r.owner);
-export function requestOriginal(r) {
+export const isRemote = r => !!sess && !!r && !r.blob && ((r.origin && r.origin !== device()) || (r.owner && r.owner !== me()));
+export function requestOriginal(r, { keep = false } = {}) {
   if (relayed.has(r.id)) return Promise.resolve(relayed.get(r.id));
   return new Promise(async (resolve, reject) => {
     try {
-      const res = await call('/api/originals', { method: 'POST', body: { file: r.id, user: r.owner || undefined } });
-      waiting.set(res.id, { fileId: r.id, name: r.name, resolve, reject, t0: now() });
+      const res = await call('/api/originals', { method: 'POST', body: { file: r.id } });
+      waiting.set(res.id, { fileId: r.id, name: r.name, resolve, reject, keep });
       pollSoon(res.status === 'ready' ? 0 : 2500);
     } catch (e) { reject(e); }
   });
 }
 let pollT = null;
-function pollSoon(ms) { clearTimeout(pollT); pollT = setTimeout(async () => { await pollWaiting().catch(() => {}); if (waiting.size) pollSoon(document.hidden ? 15000 : 4000); }, ms); }
+function pollSoon(ms) { clearTimeout(pollT); pollT = setTimeout(async () => { await pollWaiting().catch(() => {}); if (waiting.size) pollSoon(document.hidden ? 20000 : 5000); }, ms); }
 async function pollWaiting() {
   for (const [id, w] of [...waiting]) {
     const s = await call('/api/originals/' + id);
     if (s.status === 'ready') {
       const r = await call(`/api/originals/${id}/data`, { raw: 'response' });
       const blob = await r.blob(), type = r.headers.get('X-File-Type') || blob.type, name = decodeURIComponent(r.headers.get('X-File-Name') || '') || w.name;
-      const file = new File([blob], name, { type }); relayed.set(w.fileId, file); waiting.delete(id); w.resolve(file);
-      H.toast?.(H.t?.('origArrived', { x: name }) || 'Photo received', 'check'); H.onOriginal?.(w.fileId);
-    } else if (s.status === 'failed' || s.status === 'expired' || s.status === 'done') { waiting.delete(id); w.reject(new ApiError(410, s.status, s.error || s.status)); }
+      const file = new File([blob], name, { type }); relayed.set(w.fileId, file); waiting.delete(id);
+      const rec = await db.get('files', w.fileId);
+      if (rec && (w.keep || (rec.owner && rec.owner !== me()))) { applying = true; try { await db.rawPut('files', { ...rec, blob: file }); } finally { applying = false; } H.onRemote?.(); }
+      w.resolve(file);
+      if (!w.keep) H.toast?.(H.t?.('origArrived', { x: name }) || 'Received', 'check');
+      H.onOriginal?.(w.fileId);
+    } else if (['failed', 'expired', 'done'].includes(s.status)) { waiting.delete(id); w.reject(new ApiError(410, s.status, s.error || s.status)); }
   }
 }
-export const waitingCount = () => waiting.size;
-
-// This phone: answer requests for photos it holds
 let inbox = [];
 export const inboxItems = () => inbox;
 export async function serveInbox(interactive) {
-  if (!sess) return;
+  if (!isApproved()) return;
   const { requests } = await call('/api/originals/inbox');
   const left = [];
   for (const q of requests) {
     const f = await db.get('files', q.file_id);
     if (!f) { await call(`/api/originals/${q.id}/fail`, { method: 'POST', body: { error: 'not_on_this_device' } }).catch(() => {}); continue; }
-    const file = await H.original?.(f, interactive);
+    const file = f.blob || await H.original?.(f, interactive);
     if (!file) { left.push({ ...q, name: f.name }); continue; }
     try {
-      await call(`/api/originals/${q.id}/data`, { method: 'PUT', body: file, raw: true, headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name), 'X-File-Type': file.type || f.type || '' } });
-      H.toast?.(H.t?.('origSent', { x: q.requester || '' }) || 'Photo sent', 'check');
+      await call(`/api/originals/${q.id}/data`, { method: 'PUT', body: file, raw: true, headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || f.name), 'X-File-Type': file.type || f.type || '' } });
     } catch (e) { if (e.code === 'too_big') await call(`/api/originals/${q.id}/fail`, { method: 'POST', body: { error: 'too_big' } }).catch(() => {}); else left.push({ ...q, name: f.name }); }
   }
   inbox = left; H.onInbox?.(inbox);
+}
+
+/* ---------------- notifications ---------------- */
+export async function notifications() { return (await call('/api/notifications?since=0')).notifications; }
+async function checkNotifications() { // show what arrived while the app was open (the service worker shows the rest)
+  const seen = (await db.kvGet(NSEEN)) || 0;
+  const r = await call('/api/notifications?since=' + seen);
+  if (!seen) { await db.rawKvSet(NSEEN, r.time); return; }
+  if (r.notifications.length) { await db.rawKvSet(NSEEN, Math.max(...r.notifications.map(n => n.created))); H.onNotify?.(r.notifications); }
+}
+export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+export async function pushState() {
+  if (!pushSupported()) return 'unsupported';
+  if (Notification.permission === 'denied') return 'denied';
+  try { const reg = await navigator.serviceWorker.getRegistration(); return (await reg?.pushManager.getSubscription()) ? 'on' : 'off'; } catch { return 'off'; }
+}
+export async function enablePush() {
+  if (!pushSupported()) throw new ApiError(0, 'unsupported', H.t?.('pushUnsupported'));
+  const perm = await Notification.requestPermission(); if (perm !== 'granted') throw new ApiError(0, 'denied', H.t?.('pushDenied'));
+  const reg = await navigator.serviceWorker.ready;
+  const { key } = await call('/api/push/key'); if (!key) throw new ApiError(0, 'nokey', 'Push is not configured');
+  const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((key.length + 3) % 4)), c => c.charCodeAt(0));
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+  await call('/api/push/subscribe', { method: 'POST', body: { endpoint: sub.endpoint } });
+  if (!(await db.kvGet(NSEEN))) await db.rawKvSet(NSEEN, now());
+  return 'on';
+}
+export async function disablePush() {
+  const reg = await navigator.serviceWorker?.getRegistration(), sub = await reg?.pushManager.getSubscription();
+  if (sub) { await call('/api/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }).catch(() => {}); await sub.unsubscribe(); }
+  return 'off';
 }
 
 /* ---------------- boot ---------------- */
 let watching = false;
 function watch() {
   if (watching) return; watching = true;
-  setInterval(() => { if (sess && !document.hidden) schedule(0); }, 45000);
-  document.addEventListener('visibilitychange', () => { if (sess && !document.hidden) schedule(300); });
-  addEventListener('online', () => { if (sess) schedule(300); }); addEventListener('offline', emit);
+  setInterval(() => { if (isApproved() && !document.hidden) schedule(0); }, 45000);
+  document.addEventListener('visibilitychange', () => { if (isApproved() && !document.hidden) schedule(300); });
+  addEventListener('online', () => { if (isApproved()) schedule(300); }); addEventListener('offline', emit);
+  navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'notified' && isApproved()) schedule(200); });
 }
 export async function init(hooks) {
   H = hooks;
   try { outbox = { acts: {}, files: {}, kv: {}, thumbs: {}, ...((await db.kvGet(OUT)) || {}) }; } catch {}
+  try { people = (await db.kvGet(PEOPLE)) || []; } catch {}
   try { sess = JSON.parse(localStorage.getItem(LS) || 'null'); } catch { sess = null; }
-  emit(); watch();
-  if (!sess) return;
-  schedule(800);
-  // refresh our own account (role / approval may have changed)
-  call('/api/me').then(r => { if (sess) { sess.user = r.user; localStorage.setItem(LS, JSON.stringify(sess)); emit(); } }).catch(() => {});
+  if (sess) { db.rawKvSet('syncSession', { token: sess.token, api: API, device: sess.device }); watch(); if (isApproved()) schedule(800); }
+  emit();
+  return sess?.user || null;
 }
