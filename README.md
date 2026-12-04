@@ -22,4 +22,4 @@ Data
 © Dr. Mohammed Riyadh Jaafar. All rights reserved.
 
 ## Design history
-- **Design 1** (3 Dec 2026): tag `design-1`, branch `design-1`, and a frozen live copy at https://mhub96.github.io/residency-log/v1/
+- **Design 1** (3 Dec 2026): branch `design-1`, and a frozen live copy at https://mhub96.github.io/residency-log/v1/
