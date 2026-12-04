@@ -145,7 +145,12 @@ const Sound = {
 
 /* ---------------- engine ---------------- */
 // every element currently knocked down, each with the one cat that did it (that cat — and only it — apologises for it)
-const mine = cat => fallen.find(k => k.cat === cat) || null;
+const mine = cat => fallen.find(k => k.cat === cat && !k.wild) || null;
+const wildOf = cat => fallen.filter(k => k.cat === cat && k.wild);
+// a lone cat (the count is set to 1): cries for friends away from Settings, and goes a bit wild if left alone
+const lone = { since: 0, cries: 0, lastPlea: 0, scrolled: false };
+const isLonely = () => enabled && maxCats === 1 && cats.length === 1;
+const onSettings = () => { const v = document.querySelector('#vMore'); return !!v && !v.hidden; };
 const drop = k => { fallen = fallen.filter(x => x !== k); };
 const isFallen = el => fallen.some(k => k.el === el || k.el.contains(el) || el.contains(k.el));
 let fiddler = null, lastFiddle = 0, minusLessons = 0;   // settings mischief: who is pressing, when, and how often '−' cost a friend
@@ -222,10 +227,29 @@ class Cat {
     if (jump) { this.setPose('crouch'); await sleep(120); }
     this.setPose('sit');
   }
-  say(text, kind = 'any') {
+  say(text, kind = 'any', action) {
     if (Sound.on) Sound.meow(this.pitch, kind === 'meow1' || kind === 'meow2' ? 'any' : kind, this.voice);
-    const b = document.createElement('div'); b.className = 'meow'; b.textContent = text;
-    b.style.left = (this.x - 18) + 'px'; b.style.top = (this.y - FEET - 26) + 'px'; layer.append(b); setTimeout(() => b.remove(), 1750);
+    const b = document.createElement('div'); b.className = 'meow' + (action ? ' plea' : ''); b.textContent = text;
+    if (action) { const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = action.label; btn.onclick = e => { e.stopPropagation(); b.remove(); action.run(); }; b.append(btn); }
+    b.style.left = Math.max(6, Math.min(innerWidth - 230, this.x - 18)) + 'px'; b.style.top = (this.y - FEET - (action ? 40 : 26)) + 'px'; layer.append(b); setTimeout(() => b.remove(), action ? 6500 : 1750);
+  }
+  /* ---- the lone cat ---- */
+  async plead() {
+    lone.lastPlea = Date.now(); lone.cries++;
+    this.setPose('sit'); this.setFace('sorry');
+    this.say(hooks.t('catLonely'), 'mew', { label: hooks.t('catTakeMe'), run: () => hooks.goSettings?.() });
+    await sleep(1600); if (Sound.on && this.alive) Sound.meow(this.pitch, 'mew');
+    await sleep(1800); if (this.face === 'sorry' && !this.sorry) this.setFace('');
+  }
+  // tapping the wild cat puts back everything she knocked down
+  async restoreAll() {
+    const ks = wildOf(this); if (!ks.length || this.mode === 'restore') return;
+    this.mode = 'restore'; this.interrupt(); this.setPose('sit'); this.setFace('sorry');
+    if (Sound.on) Sound.poof();
+    ks.forEach((k, i) => setTimeout(() => { if (k.el.isConnected) smoke(docRect(k.el)); setTimeout(() => { k.el.getAnimations().forEach(a => a.cancel()); k.el.style.visibility = ''; drop(k); }, 560); }, i * 160));
+    await sleep(560 + ks.length * 160 + 900);
+    this.say(hooks.t('catSorry'), 'mew'); this.setFace(''); lone.cries = 0; lone.since = Date.now();
+    await sleep(1200); this.mode = null;
   }
   hearts(n = 3) {
     for (let i = 0; i < n; i++) setTimeout(() => {
@@ -245,7 +269,7 @@ class Cat {
       if (down) { moved += d; if (moved > 22) { if (this.sorry) return this.forgive(); startPet(); if (Math.random() < .06) this.hearts(1); } }
       else if (e.pointerType === 'mouse') { hover += d; if (hover > 150) { hover = 0; if (this.sorry) return this.forgive(); startPet(); clearTimeout(hv); hv = setTimeout(endPet, 650); } }
     });
-    const up = () => { if (!down) return; down = null; if (this.sorry) return this.forgive(); if (this.mode) return; if (moved <= 22) { endPet(); this.flee(); } else endPet(); };
+    const up = () => { if (!down) return; down = null; if (this.sorry) return this.forgive(); if (wildOf(this).length) { endPet(); return this.restoreAll(); } if (this.mode) return; if (moved <= 22) { endPet(); this.flee(); } else endPet(); };
     this.el.addEventListener('pointerup', up); this.el.addEventListener('pointercancel', up);
   }
   async flee() {
@@ -298,10 +322,10 @@ class Cat {
   }
   async wander() {const tk = this.tok;  const b = bounds(); await this.moveTo(rand(b.x0, b.x1), rand(b.y0 + 30, b.y1)); if ((tk !== this.tok)) return; this.setPose(pick(['sit', 'sit', 'groom'])); await sleep(rand(1400, 3200)); }
   /* ---- push it off the screen, then own up to it ---- */
-  async push() {
+  async push(wild = false) {
     const tk = this.tok;
-    const el = pick(candidates(true)); if (!el || mine(this)) return this.play();
-    const k = { el, cat: this }; fallen.push(k);
+    const el = pick(candidates(true)); if (!el || (!wild && mine(this)) || (wild && wildOf(this).length >= 6)) return this.play();
+    const k = { el, cat: this, wild }; fallen.push(k);
     const pl = this.placeFor(el); await this.moveTo(pl.x, pl.y); await this.waitFree();
     if ((tk !== this.tok) || !el.isConnected) { drop(k); return; }
     this.left = pl.faceLeft; this.setPose('push'); const dir = pl.faceLeft ? -1 : 1;
@@ -321,6 +345,7 @@ class Cat {
       { transform: `translate(${dir * 80}px,${fall}px) rotate(${dir * 95}deg)` }
     ], { duration: 1300, easing: 'cubic-bezier(.5,0,.75,.4)', fill: 'forwards' }).finished.then(() => clone.remove()).catch(() => clone.remove());
     setTimeout(() => Sound.on && Sound.thud(), 1150);
+    if (wild) { await sleep(500); this.setPose('sit'); this.say(pick(hooks.t('catWild').split('|')), 'yelp'); await sleep(rand(500, 1100)); return; }   // no apology — she's bored and alone
     await sleep(420); if (Sound.on) Sound.meow(this.pitch, 'yelp');
     const r = docRect(el), b = bounds();
     const ty = r.height > 70 ? r.cy + 38 : r.bottom;
@@ -386,14 +411,24 @@ class Cat {
       if (this.y < b.y0 - 60 || this.y > b.y1 + 60 || this.x < b.x0 - 8 || this.x > b.x1 + 8) { this.mode = 'enter'; await this.walkIn(); this.mode = null; }
       const r = Math.random(), veteran = Date.now() - this.born > 20000, nx = this._next; this._next = null;
       try {
+        if (isLonely()) {
+          if (!lone.since) lone.since = Date.now();
+          if (onSettings()) {
+            const row = document.querySelector('#catN');
+            if (row && !onScreen(row) && !lone.scrolled) { lone.scrolled = true; this.say(hooks.t('catHere'), 'any'); row.scrollIntoView({ behavior: 'smooth', block: 'center' }); await sleep(900); }
+          } else lone.scrolled = false;
+        } else { lone.since = 0; lone.cries = 0; lone.scrolled = false; }
+        const wild = isLonely() && !onSettings() && (lone.cries >= 3 || Date.now() - lone.since > 45000);
         if (nx && typeof this[nx] === 'function') await this[nx]();
+        else if (isLonely() && !onSettings() && Date.now() - lone.lastPlea > (wild ? 22000 : 14000)) await this.plead();
+        else if (wild && Math.random() < .6 && !busy()) await this.push(true);
         else if (wantsToFiddle() && (catControl()?.kind === 'three' || Math.random() < .6)) await this.fiddle();
         else if (r < .24) await this.wander();
         else if (r < .5) await this.play();
         else if (r < .62) await this.scratch();
         else if (r < .74) { this.setPose(pick(['sit', 'groom'])); await sleep(rand(1800, 4000)); }
         else if (r < .82) { this.setPose('sit'); this.say(pick(hooks.t('catMeows').split('|'))); await sleep(rand(1000, 2000)); }
-        else if (r < .93 && veteran && !mine(this)) await this.push();   // others may already have knocked something down — that's fine
+        else if (r < .93 && veteran && !mine(this) && !isLonely()) await this.push();   // others may already have knocked something down — that's fine (a lone cat only goes wild, below)
         else { this.setPose('sit'); await sleep(rand(2500, 5000)); }
       } catch (e) { console.warn('cat', e); await sleep(1000); }
       await sleep(rand(300, 1200));
@@ -450,7 +485,7 @@ export const Cats = {
     enabled = true;
     while (cats.length > maxCats) {
       let i = cats.length - 1; if (cats[i] === fiddler && i > 0) i--;   // the cat that pressed '−' stays to see what it did
-      const [c] = cats.splice(i, 1); { const k = mine(c); if (k) { k.el.getAnimations().forEach(a => a.cancel()); k.el.style.visibility = ''; drop(k); } }
+      const [c] = cats.splice(i, 1); for (const k of fallen.filter(k => k.cat === c)) { k.el.getAnimations().forEach(a => a.cancel()); k.el.style.visibility = ''; drop(k); }
       if (fiddler === c) fiddler = null; c.leave();
     }
     if (!cats.length) addCat(); else scheduleJoin();   // the first cat arrives now, the rest join over time

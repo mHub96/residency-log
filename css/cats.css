@@ -147,3 +147,7 @@
 .switch[aria-checked=true]::after{transform:translateX(20px)}
 [dir=rtl] .switch::after{left:auto;right:3px}
 [dir=rtl] .switch[aria-checked=true]::after{transform:translateX(-20px)}
+/* the lone cat's plea — a bubble you can tap */
+.meow.plea{pointer-events:auto;white-space:normal;width:max-content;max-width:220px;line-height:1.35;padding:9px 12px;display:flex;flex-direction:column;gap:7px;animation:pleaPop 6.4s cubic-bezier(.3,.7,.4,1.4) forwards}
+.meow.plea button{align-self:flex-start;border:0;border-radius:99px;padding:6px 12px;background:#1d2a44;color:#fff;font:700 12.5px/1 var(--f-body);cursor:pointer}
+@keyframes pleaPop{0%{opacity:0;transform:translateY(6px) scale(.8)}6%{opacity:1;transform:none}92%{opacity:1}100%{opacity:0;transform:translateY(-6px)}}

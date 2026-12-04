@@ -5,7 +5,7 @@ import * as db from './db.js';
 import { buildPDF } from './pdf.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.6.2';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.6.3';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1212,7 +1212,7 @@ function renderAll() { renderTop(); renderLog(); renderCal(); renderProg(); rend
   if (!u || u.status !== 'approved') { await gate(); await load(); }
   else Sync.refreshMe().catch(() => {});
   renderAll(); go(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'log', false);
-  Cats.init({ t, playIcon }); if (S.cats) setTimeout(() => Cats.set({ on: true, sound: S.catSound, count: S.catCount }), 1200);
+  Cats.init({ t, playIcon, goSettings: () => { go('more'); setTimeout(() => $('#catN')?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' }), 380); } }); if (S.cats) setTimeout(() => Cats.set({ on: true, sound: S.catSound, count: S.catCount }), 1200);
   if (!S.profile?.training_center) setTimeout(() => profileSheet(true), 350);
   try { if (navigator.storage?.persist && !(await navigator.storage.persisted())) navigator.storage.persist(); } catch {}
   if (Sync.pushSupported() && Notification.permission === 'default' && !ls.get('pushAsked')) setTimeout(() => pushOffer(), 4000);

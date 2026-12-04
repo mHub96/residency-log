@@ -59,7 +59,7 @@ export const STR = {
     install: 'Install app', installB: 'Add Residency Log to your home screen', aboutT: 'About', privacy: 'Everything is stored only on this device. Original images and files are never copied — the app links to them where they are.',
     rights: '© {y} Ph. Hanan Abdulameer. All rights reserved.', design1: 'Open Design 1',
     funT: 'Fun', cats: 'Playful cats', catsD: 'Cats wander in one by one, play with anything on screen, meow, scratch — and sometimes knock things over. Tap a cat to shoo it, stroke it to hear it purr; tap the guilty one to put things back.', catSound: 'Cat sounds', catCount: 'Up to this many cats', catCountD: 'Pick 1–3, or choose Custom for up to {n}.', catCustom: 'Custom', catHow: 'Number of cats',
-    catMeows: 'Meow!|Mrrp?|Mew~|Meeeow|Prrr…|Nya!', catPlus: 'More friends!', catMinus: 'Mrrp?! Where did they go?', catSorry: 'Oops… sorry?',
+    catMeows: 'Meow!|Mrrp?|Mew~|Meeeow|Prrr…|Nya!', catPlus: 'More friends!', catLonely: 'So lonely… take me to Settings so I can call my friends?', catTakeMe: 'Take me', catHere: 'Friends, here I come!', catWild: 'Hehe!|Oops~|Bored!|Mrrrow!', catMinus: 'Mrrp?! Where did they go?', catSorry: 'Oops… sorry?',
     exported: 'Backup exported', importT: 'Import backup?', importB2: 'Adds {n} entries. Entries with the same ID are replaced.', importBtn: 'Import', imported: 'Imported {n} entries', importFail: 'Import failed: {x}',
     // profile
     welcome: 'Welcome — set up your profile', welcomeB: 'Your logbook lives only on this phone. Set up your profile once; it heads every PDF report.',
@@ -160,7 +160,7 @@ export const STR = {
     install: 'تثبيت التطبيق', installB: 'أضف سجل الإقامة إلى الشاشة الرئيسية', aboutT: 'حول', privacy: 'تُحفظ جميع البيانات على هذا الجهاز فقط. لا يتم نسخ الصور والملفات الأصلية أبداً — يرتبط التطبيق بها في مكانها.',
     rights: '© {y} الصيدلانية حنان عبد الأمير. جميع الحقوق محفوظة.', design1: 'فتح التصميم الأول',
     funT: 'للمرح', cats: 'قطط مرحة', catsD: 'تصل القطط واحدة تلو الأخرى، وتلعب بأي شيء على الشاشة وتموء وتخدش — وأحياناً تُسقط الأشياء. اضغط على القطة لتهرب، وداعبها لتسمع خرخرتها؛ واضغط على المذنبة لتعيد كل شيء إلى مكانه.', catSound: 'أصوات القطط', catCount: 'الحد الأقصى للقطط', catCountD: 'اختر من 1 إلى 3، أو «مخصص» حتى {n}.', catCustom: 'مخصص', catHow: 'عدد القطط',
-    catMeows: 'مياو!|مرررب؟|مِيو~|ميااااو|خرررر…|نيا!', catPlus: 'أصدقاء أكثر!', catMinus: 'مرررب؟! أين ذهبوا؟', catSorry: 'أوه… آسفة؟',
+    catMeows: 'مياو!|مرررب؟|مِيو~|ميااااو|خرررر…|نيا!', catPlus: 'أصدقاء أكثر!', catLonely: 'وحيدة جداً… خذني إلى الإعدادات لأنادي أصدقائي؟', catTakeMe: 'خذني', catHere: 'أصدقائي، أنا قادمة!', catWild: 'هيهي!|أوبس~|مللت!|مررراو!', catMinus: 'مرررب؟! أين ذهبوا؟', catSorry: 'أوه… آسفة؟',
     exported: 'تم تصدير النسخة الاحتياطية', importT: 'استيراد النسخة الاحتياطية؟', importB2: 'سيضيف {n} إدخالاً. تُستبدل الإدخالات ذات المعرّف نفسه.', importBtn: 'استيراد', imported: 'تم استيراد {n} إدخالاً', importFail: 'فشل الاستيراد: {x}',
     welcome: 'أهلاً بك — أعدّ ملفك الشخصي', welcomeB: 'يبقى سجلّك على هذا الهاتف فقط. أعدّ ملفك الشخصي مرة واحدة؛ وسيظهر في رأس كل تقرير PDF.',
     center: 'مركز التدريب', centerOther: 'آخر', centerPh: 'اكتب اسم المركز', fullName: 'الاسم الكامل', hospital: 'المستشفى', ward: 'الردهة / الاختصاص الحالي', wardPh: 'مثال: أمراض القلب',
