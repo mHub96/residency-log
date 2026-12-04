@@ -2,7 +2,7 @@
 // Updates: every release bumps VERSION. The browser then installs this worker in the background;
 // it WAITS (no automatic takeover) until the app asks it to activate, so the user is prompted
 // "New version available — Refresh" instead of getting a half-updated page.
-const VERSION = '2.6.1';
+const VERSION = '2.6.2';
 const CACHE = 'rlog-' + VERSION;
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
   './css/skins.css', './css/base.css', './css/motion.css', './css/cats.css',
@@ -66,7 +66,8 @@ async function kv(k, v) {
   const d = await idb();
   return new Promise((res, rej) => { const t = d.transaction('kv', v === undefined ? 'readonly' : 'readwrite'), s = t.objectStore('kv'); const r = v === undefined ? s.get(k) : s.put(v, k); t.oncomplete = () => res(r.result); t.onerror = () => rej(t.error); });
 }
-const NURL = { tag: './#log', signup: './#more', approved: './', reset: './#more', orig_req: './' };
+// where a tapped notification leads: the app reads ?open=… and goes there (an activity, the members list, …)
+const openURL = n => { const q = new URLSearchParams({ open: n.kind, nid: n.id }); if (n.data?.act) q.set('act', n.data.act); if (n.data?.user) q.set('user', n.data.user); return './?' + q.toString(); };
 self.addEventListener('push', e => {
   e.waitUntil((async () => {
     let shown = 0;
@@ -78,7 +79,7 @@ self.addEventListener('push', e => {
         if (r.ok) {
           const { notifications } = await r.json();
           for (const n of notifications.slice(0, 4).reverse()) {
-            await self.registration.showNotification(n.title, { body: n.body || '', tag: n.id, icon: 'icon-192.png', badge: 'icon-192.png', lang: 'auto', data: { url: NURL[n.kind] || './', act: n.data?.act || null } });
+            await self.registration.showNotification(n.title, { body: n.body || '', tag: n.id, icon: 'icon-192.png', badge: 'icon-192.png', lang: 'auto', data: { url: openURL(n), n: { id: n.id, kind: n.kind, data: n.data || {} } } });
             shown++;
           }
           if (notifications.length) await kv('notifSeen', Math.max(...notifications.map(n => n.created)));
@@ -96,7 +97,7 @@ self.addEventListener('notificationclick', e => {
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const w = wins.find(c => c.url.startsWith(self.registration.scope));
-    if (w) { await w.focus(); w.postMessage({ type: 'notified' }); if ('navigate' in w && url !== w.url) try { await w.navigate(url); } catch {} }
+    if (w) { await w.focus(); w.postMessage({ type: 'notified' }); if (e.notification.data?.n) w.postMessage({ type: 'open', n: e.notification.data.n }); }
     else await self.clients.openWindow(url);
   })());
 });

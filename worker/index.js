@@ -159,7 +159,7 @@ async function route(req, env, url, ctx) {
     const salt = uid(16);
     await env.DB.batch([env.DB.prepare('UPDATE users SET pass_hash=?, salt=? WHERE id=?').bind(await hashPass(String(b.password), salt), salt, u.id), env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(u.id)]);
     const dev = await env.DB.prepare('SELECT name FROM devices WHERE id=?').bind(String(b.device)).first();
-    await notify(env, ctx, (await owners(env)).filter(o => o !== u.id), 'reset', 'Password reset', `${u.name} reset their password on a remembered phone${dev?.name ? ' (' + dev.name + ')' : ''}`, { user: u.id });
+    await notify(env, ctx, (await owners(env)).filter(o => o !== u.id), 'reset', 'Password reset', `${u.name} (@${u.username}) reset their password on a remembered phone${dev?.name ? ' (' + dev.name + ')' : ''}`, { user: u.id });
     if (u.role === 'owner') await notify(env, ctx, [u.id], 'reset', 'Your password was changed', `Changed on a remembered phone${dev?.name ? ' (' + dev.name + ')' : ''}. If this wasn’t you, change it again now.`, {});
     return json({ ok: true, status: u.status, ...(await newSession(env, u.id, b.device, b.deviceName)) });
   }
@@ -226,7 +226,13 @@ async function route(req, env, url, ctx) {
     const { results } = await env.DB.prepare('SELECT id, kind, title, body, data, created, read FROM notifications WHERE user_id=? AND created > ? ORDER BY created DESC LIMIT 50').bind(c.user.id, since).all();
     return json({ notifications: results.map(r => ({ ...r, data: parse(r.data) || {} })), time: now() });
   }
-  if (p === '/api/notifications/read' && m === 'POST') { const c = await auth(req, env, { allowPending: true }); await env.DB.prepare('UPDATE notifications SET read=1, shown=1 WHERE user_id=?').bind(c.user.id).run(); return json({ ok: true }); }
+  if (p === '/api/notifications/count' && m === 'GET') { const c = await auth(req, env, { allowPending: true }); return json({ unread: (await env.DB.prepare('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0').bind(c.user.id).first()).n }); }
+  if (p === '/api/notifications/read' && m === 'POST') { // body {ids:[…]} marks those; no ids marks all
+    const c = await auth(req, env, { allowPending: true }), b = await req.json().catch(() => ({})), ids = Array.isArray(b.ids) ? b.ids.slice(0, 100).map(String) : null;
+    if (ids?.length) await env.DB.prepare(`UPDATE notifications SET read=1 WHERE user_id=? AND id IN (${ids.map(() => '?').join(',')})`).bind(c.user.id, ...ids).run();
+    else await env.DB.prepare('UPDATE notifications SET read=1 WHERE user_id=?').bind(c.user.id).run();
+    return json({ ok: true });
+  }
 
   /* ---------- sync ---------- */
   if (p === '/api/sync' && m === 'POST') {

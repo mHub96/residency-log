@@ -5,7 +5,7 @@ import * as db from './db.js';
 import { buildPDF } from './pdf.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.6.1';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.6.2';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -281,8 +281,11 @@ addEventListener('hashchange', () => go(location.hash.slice(1), false));
 function renderTop() {
   const titles = { log: t('app'), calendar: t('calTitle'), progress: t('progTitle'), more: t('moreTitle') };
   $('#topTitle').textContent = titles[S.view];
-  $('#topAct').innerHTML = S.view === 'log' ? `<button class="ib" id="topPdf" aria-label="${esc(t('pdfReport'))}">${icon('report')}</button>` : '';
+  const n = Sync.unreadCount();
+  $('#topAct').innerHTML = (S.view === 'log' ? `<button class="ib" id="topPdf" aria-label="${esc(t('pdfReport'))}">${icon('report')}</button>` : '')
+    + `<button class="ib bell" id="topBell" aria-label="${esc(t('notifs') + (n ? ' — ' + t('nUnread', { n }) : ''))}">${icon('bell')}<span class="bdg${n ? ' on' : ''}" id="bellN">${n > 99 ? '99+' : n || ''}</span></button>`;
   $('#topPdf')?.addEventListener('click', exportSheet);
+  $('#topBell').addEventListener('click', notifSheet);
 }
 addEventListener('scroll', () => $('#top').classList.toggle('scrolled', scrollY > 8), { passive: true });
 
@@ -1016,7 +1019,6 @@ function cloudRows() {
   return `<div class="rowbtn" style="cursor:default"><span class="ii"${st.lastErr && !st.busy ? '' : ' style="background:var(--accent-soft);color:var(--accent)"'}>${icon('cloud')}</span><span class="tt"><b>${esc(u.name)}${u.role === 'owner' ? ` <small class="pill">${esc(t('owner'))}</small>` : ''}</b><span><bdi>@${esc(u.username || '')}</bdi> · <span id="cLine">${esc(line)}</span></span></span><button class="btn" id="cNow" style="min-height:38px;padding:0 14px">${icon('cloud')}${esc(t('syncNow'))}</button></div>
     ${u.role === 'owner' ? `<button class="rowbtn" id="cMembers"><span class="ii">${icon('users')}</span><span class="tt"><b>${t('members')}</b><span>${esc(t('membersD'))}</span></span>${CL.pending ? `<span class="badge">${CL.pending}</span>` : ''}${chev}</button>` : ''}
     <button class="rowbtn" id="cMail"><span class="ii">${icon('cloud')}</span><span class="tt"><b>${t('recEmail')}</b><span>${u.email ? `<bdi>${esc(u.email)}</bdi>` : esc(t('recEmailNone'))}</span></span>${chev}</button>
-    <button class="rowbtn" id="cNotif"><span class="ii">${icon('bell')}</span><span class="tt"><b>${t('notifs')}</b><span id="cPushSt">${esc(t('notifsD'))}</span></span>${chev}</button>
     <button class="rowbtn" id="cPass"><span class="ii">${icon('lock')}</span><span class="tt"><b>${t('changePass')}</b></span>${chev}</button>
     <button class="rowbtn" id="cOut"><span class="ii">${icon('logout')}</span><span class="tt"><b>${t('signOut')}</b><span>${esc(t('signOutD'))}</span></span></button>`;
 }
@@ -1024,9 +1026,7 @@ function bindCloud() {
   $('#cNow')?.addEventListener('click', async e => { const b = e.currentTarget; b.disabled = true; try { await Sync.syncNow(); toast(t('syncDone'), 'cloud'); } catch (er) { toast(er.message || t('syncErr'), 'info'); } finally { b.disabled = false; } });
   $('#cMembers')?.addEventListener('click', membersSheet);
   $('#cPass')?.addEventListener('click', passwordSheet);
-  $('#cNotif')?.addEventListener('click', notifSheet);
   $('#cMail')?.addEventListener('click', recoverySheet);
-  Sync.pushState().then(p => { const el = $('#cPushSt'); if (el) el.textContent = t('push_' + p); });
   $('#cOut')?.addEventListener('click', async () => { if (await ask(t('signOut'), t('signOutB'), t('signOut'))) { await Sync.signOut(); location.reload(); } });
   if (Sync.user()?.role === 'owner') Sync.users().then(us => { const n = us.filter(u => u.status === 'pending').length; if (n !== CL.pending) { CL.pending = n; if (S.view === 'more') renderMore(); } }).catch(() => {});
 }
@@ -1097,21 +1097,48 @@ function recoverySheet() {
   sh.body.querySelector('#reRm')?.addEventListener('click', () => go(''));
 }
 async function notifSheet() {
+  if (sheets.find(x => x.el.dataset.k === 'notif')) return;
   const st = await Sync.pushState();
   const sh = openSheet({ title: t('notifs'), html: `
-    <div class="group" style="margin-bottom:16px"><div class="rowbtn" style="cursor:default"><span class="ii">${icon('bell')}</span><span class="tt"><b>${t('pushOnPhone')}</b><span id="nSt">${esc(t('push_' + st))}</span></span>${st === 'unsupported' || st === 'denied' ? '' : `<button class="switch" id="nSw" role="switch" aria-checked="${st === 'on'}" aria-label="${esc(t('pushOnPhone'))}"></button>`}</div></div>
-    <p class="hint" style="margin:0 0 12px">${esc(t('pushHint'))}</p>
-    <div id="nList" class="group"><div class="rowbtn" style="cursor:default">${esc(t('loading'))}</div></div>` });
-  sh.body.querySelector('#nSw')?.addEventListener('click', async e => { const sw = e.currentTarget; const on = sw.getAttribute('aria-checked') !== 'true'; try { const r = on ? await Sync.enablePush() : await Sync.disablePush(); sw.setAttribute('aria-checked', r === 'on'); sh.body.querySelector('#nSt').textContent = t('push_' + r); if (S.view === 'more') renderMore(); } catch (er) { toast(er.message, 'info'); } });
-  try {
-    const ns = await Sync.notifications();
-    sh.body.querySelector('#nList').innerHTML = ns.length ? ns.map(n => `<div class="rowbtn" style="cursor:default"><span class="ii">${icon(NICON[n.kind] || 'bell')}</span><span class="tt"><b>${esc(n.title)}</b><span>${esc(n.body)} · ${esc(ago(n.created))}</span></span></div>`).join('') : `<div class="rowbtn" style="cursor:default"><span class="tt"><span>${esc(t('noNotifs'))}</span></span></div>`;
-  } catch (e) { sh.body.querySelector('#nList').innerHTML = `<div class="rowbtn" style="cursor:default">${esc(e.message)}</div>`; }
+    <div class="group" style="margin-bottom:14px"><div class="rowbtn" style="cursor:default"><span class="ii">${icon('bell')}</span><span class="tt"><b>${t('pushOnPhone')}</b><span id="nSt">${esc(t('push_' + st))}</span></span>${st === 'unsupported' || st === 'denied' ? '' : `<button class="switch" id="nSw" role="switch" aria-checked="${st === 'on'}" aria-label="${esc(t('pushOnPhone'))}"></button>`}</div></div>
+    <div class="sec-h" style="margin:4px 0 8px"><h2 style="font-size:16px">${t('recent')}</h2><button class="linkbtn" id="nAll" hidden>${t('markAllRead')}</button></div>
+    <div id="nList" class="group nlist"><div class="rowbtn" style="cursor:default">${esc(t('loading'))}</div></div>` });
+  sh.el.dataset.k = 'notif';
+  sh.body.querySelector('#nSw')?.addEventListener('click', async e => { const sw = e.currentTarget; const on = sw.getAttribute('aria-checked') !== 'true'; try { const r = on ? await Sync.enablePush() : await Sync.disablePush(); sw.setAttribute('aria-checked', r === 'on'); sh.body.querySelector('#nSt').textContent = t('push_' + r); } catch (er) { toast(er.message, 'info'); } });
+  let ns = [];
+  const paint = () => {
+    sh.body.querySelector('#nAll').hidden = !ns.some(n => !n.read);
+    sh.body.querySelector('#nList').innerHTML = ns.length ? ns.map((n, i) => `<button class="rowbtn${n.read ? '' : ' unread'}" data-i="${i}"><span class="ii">${icon(NICON[n.kind] || 'bell')}</span><span class="tt"><b>${esc(n.title)}</b><span>${esc(n.body)}</span><small class="when">${esc(ago(n.created))}</small></span>${icon(document.dir === 'rtl' ? 'chevL' : 'chevR', 'chev')}</button>`).join('')
+      : `<div class="empty" style="padding:22px 10px">${icon('bell')}<b>${esc(t('noNotifs'))}</b></div>`;
+    stagger(sh.body.querySelector('#nList'));
+  };
+  sh.body.querySelector('#nList').onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; const n = ns[+b.dataset.i]; sh.close(true); openNotification(n); };
+  sh.body.querySelector('#nAll').onclick = async () => { await Sync.markRead(); ns.forEach(n => n.read = 1); paint(); };
+  try { ns = await Sync.notifications(); paint(); } catch (e) { sh.body.querySelector('#nList').innerHTML = `<div class="rowbtn" style="cursor:default">${esc(e.message)}</div>`; }
+}
+// take the person to what a notification is about
+async function openNotification(n) {
+  if (!n) return;
+  if (n.id && !n.read) Sync.markRead([n.id]).catch(() => {});
+  const d = n.data || {}, owner = Sync.user()?.role === 'owner';
+  switch (n.kind) {
+    case 'tag': {
+      go('log');
+      let a = S.acts.find(x => x.id === d.act);
+      if (!a) { try { await Sync.syncNow(); } catch {} await load(); renderAll(); a = S.acts.find(x => x.id === d.act); }
+      if (a) setTimeout(() => showDetail(a.id), 220); else toast(t('notInLog'), 'info');
+      break;
+    }
+    case 'signup': case 'reset': go('more'); if (owner) setTimeout(membersSheet, 220); break;
+    case 'orig_req': go('log'); toast(t('sendingAtt'), 'upload'); Sync.serveInbox(true).catch(e => toast(e.message, 'info')); break;
+    default: go('log');
+  }
 }
 const NICON = { tag: 'users', signup: 'user', approved: 'check', reset: 'lock', orig_req: 'upload' };
 function onNotify(ns) {
   const n = ns[0]; if (!n) return;
   toast(n.title + (n.body ? ' — ' + n.body : ''), NICON[n.kind] || 'bell');
+  const el = $('#toast'); el.classList.add('tappable'); el.onclick = () => { el.classList.remove('on', 'tappable'); el.onclick = null; openNotification(n); };
   if (n.kind === 'signup' && S.view === 'more') renderMore();
 }
 // someone asked this phone for originals, but the browser needs a tap to re-open the files
@@ -1181,7 +1208,7 @@ function renderAll() { renderTop(); renderLog(); renderCal(); renderProg(); rend
     await load();
   } catch (e) { $('#vLog').innerHTML = `<div class="sec"><div class="empty">${icon('info')}<b>Storage</b>${esc(t('storageBlocked'))}</div></div>`; return; }
   setupUpdates();
-  const u = await Sync.init({ t, toast, original, onRemote: async () => { await load(); if (!document.body.classList.contains('gated')) renderAll(); }, onInbox: inboxBar, onOriginal: () => {}, onNotify, onSignedOut: () => location.reload() });
+  const u = await Sync.init({ t, toast, original, onRemote: async () => { await load(); if (!document.body.classList.contains('gated')) renderAll(); }, onInbox: inboxBar, onOriginal: () => {}, onNotify, onSignedOut: () => location.reload(), onUnread: paintBell, onOpen: openNotification });
   if (!u || u.status !== 'approved') { await gate(); await load(); }
   else Sync.refreshMe().catch(() => {});
   renderAll(); go(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'log', false);
@@ -1189,7 +1216,15 @@ function renderAll() { renderTop(); renderLog(); renderCal(); renderProg(); rend
   if (!S.profile?.training_center) setTimeout(() => profileSheet(true), 350);
   try { if (navigator.storage?.persist && !(await navigator.storage.persisted())) navigator.storage.persist(); } catch {}
   if (Sync.pushSupported() && Notification.permission === 'default' && !ls.get('pushAsked')) setTimeout(() => pushOffer(), 4000);
+  const q = new URLSearchParams(location.search);
+  if (q.get('open')) { const n = { id: q.get('nid'), kind: q.get('open'), data: { act: q.get('act'), user: q.get('user') } }; history.replaceState(null, '', location.pathname + location.hash); setTimeout(() => openNotification(n), 500); }
 })();
+function paintBell(n) {
+  const b = $('#bellN'); if (!b) return;
+  const was = +b.textContent || 0; b.textContent = n > 99 ? '99+' : n || ''; b.classList.toggle('on', n > 0);
+  $('#topBell')?.setAttribute('aria-label', t('notifs') + (n ? ' — ' + t('nUnread', { n }) : ''));
+  if (n > was) { const ic = $('#topBell .ic'); if (ic) playIcon(ic); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
+}
 // one gentle offer to turn on notifications (the browser only allows asking after a tap)
 function pushOffer() {
   if (document.querySelector('.sheet.on, .dlg') || $('#pushBar')) return;

@@ -290,11 +290,16 @@ export async function serveInbox(interactive) {
 
 /* ---------------- notifications ---------------- */
 export async function notifications() { return (await call('/api/notifications?since=0')).notifications; }
+let unread = 0;
+export const unreadCount = () => unread;
+export async function refreshUnread() { try { const r = await call('/api/notifications/count'); if (r.unread !== unread) { unread = r.unread; H.onUnread?.(unread); } } catch {} return unread; }
+export async function markRead(ids) { await call('/api/notifications/read', { method: 'POST', body: ids ? { ids } : {} }); unread = ids ? Math.max(0, unread - ids.length) : 0; H.onUnread?.(unread); refreshUnread(); }
 async function checkNotifications() { // show what arrived while the app was open (the service worker shows the rest)
   const seen = (await db.kvGet(NSEEN)) || 0;
   const r = await call('/api/notifications?since=' + seen);
   if (!seen) { await db.rawKvSet(NSEEN, r.time); return; }
   if (r.notifications.length) { await db.rawKvSet(NSEEN, Math.max(...r.notifications.map(n => n.created))); H.onNotify?.(r.notifications); }
+  await refreshUnread();
 }
 export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 export async function pushState() {
@@ -327,14 +332,17 @@ function watch() {
   setInterval(() => { if (isApproved() && !document.hidden) schedule(0); }, 45000);
   document.addEventListener('visibilitychange', () => { if (isApproved() && !document.hidden) schedule(300); });
   addEventListener('online', () => { if (isApproved()) schedule(300); }); addEventListener('offline', emit);
-  navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'notified' && isApproved()) schedule(200); });
+  navigator.serviceWorker?.addEventListener('message', e => {
+    if (e.data?.type === 'notified') { if (isApproved()) schedule(200); refreshUnread(); }
+    if (e.data?.type === 'open' && e.data.n) H.onOpen?.(e.data.n);   // a tapped push notification, app already open
+  });
 }
 export async function init(hooks) {
   H = hooks;
   try { outbox = { acts: {}, files: {}, kv: {}, thumbs: {}, ...((await db.kvGet(OUT)) || {}) }; } catch {}
   try { people = (await db.kvGet(PEOPLE)) || []; } catch {}
   try { sess = JSON.parse(localStorage.getItem(LS) || 'null'); } catch { sess = null; }
-  if (sess) { db.rawKvSet('syncSession', { token: sess.token, api: API, device: sess.device }); watch(); if (isApproved()) schedule(800); }
+  if (sess) { db.rawKvSet('syncSession', { token: sess.token, api: API, device: sess.device }); watch(); if (isApproved()) schedule(800); refreshUnread(); }
   emit();
   return sess?.user || null;
 }
