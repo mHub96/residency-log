@@ -372,9 +372,15 @@ function scratchMark(x, y, flip) {
 }
 function addCat() {
   if (!enabled || cats.length >= maxCats) return;
-  const used = new Set(cats.map(c => c.v)); cats.push(new Cat(pick(VARIANTS.filter(v => !used.has(v))))); scheduleJoin();
+  // every coat once, then repeats (custom counts can exceed the 7 coats)
+  const used = new Set(cats.map(c => c.v)), free = VARIANTS.filter(v => !used.has(v));
+  cats.push(new Cat(pick(free.length ? free : VARIANTS))); joinTimer = null; scheduleJoin();
 }
-function scheduleJoin() { clearTimeout(joinTimer); if (enabled && cats.length < maxCats) joinTimer = setTimeout(addCat, rand(35000, 80000)); }
+// cats walk in one after another, a few seconds apart; a pending arrival is never postponed by later settings changes
+function scheduleJoin() {
+  if (!enabled || cats.length >= maxCats) { clearTimeout(joinTimer); joinTimer = null; return; }
+  if (!joinTimer) joinTimer = setTimeout(addCat, rand(3500, 8000));
+}
 
 export const Cats = {
   init(h) { hooks = { ...hooks, ...h }; },
@@ -382,7 +388,7 @@ export const Cats = {
     Sound.on = !!sound; if (on && sound) Sound.ensure();
     maxCats = on ? Math.max(1, Math.min(12, Math.round(count) || 1)) : 0;
     if (!on) {
-      enabled = false; clearTimeout(joinTimer);
+      enabled = false; clearTimeout(joinTimer); joinTimer = null;
       if (knocked?.el) knocked.el.style.visibility = ''; knocked = null;
       cats.forEach(c => c.remove()); cats = []; marks.forEach(m => m.remove()); marks = [];
       document.querySelectorAll('.fall-clone').forEach(c => c.remove()); layer?.remove(); layer = null; fx?.remove(); fx = null; return;
