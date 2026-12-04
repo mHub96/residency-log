@@ -73,7 +73,7 @@ export async function buildPDF(o, ctx) {
 
   // ---- Particulars
   const parts = [['Resident', name], ['Training centre', p.training_center || '—'], ['Hospital', p.hospital || '—'], ['Ward / speciality', p.current_ward || '—'],
-    ['Residency year', p.residency_year || '—'], ['Reporting period', period], ['Entries recorded', String(o.items.length)], ['Supervisor-verified', `${verifiedN} of ${o.items.length}`]];
+    ['Residency year', p.residency_year || '—'], ['Reporting period', period], ['Entries recorded', String(o.items.length)], ['Verified entries', `${verifiedN} of ${o.items.length}`]];
   const half = Math.ceil(parts.length / 2);
   doc.autoTable({ startY: 52, margin: { left: M, right: M }, theme: 'plain',
     body: Array.from({ length: half }, (_, i) => [parts[i][0], parts[i][1], parts[i + half]?.[0] || '', parts[i + half]?.[1] || '']),
@@ -108,17 +108,17 @@ export async function buildPDF(o, ctx) {
     return parts.filter(Boolean).join('\n') || '—';
   };
   doc.autoTable({ startY: y, margin: { left: M, right: M, top: 30, bottom: 22 },
-    head: [['No.', 'Date', 'Category', 'Title, details' + (o.reflections ? ' & reflection' : ''), 'Evidence', 'Verified']],
+    head: [['#', 'Date', 'Category', 'Title, details' + (o.reflections ? ' & reflection' : ''), 'Evidence', 'Verified']],
     body: o.items.map((a, i) => {
       const files = a.files.map(id => fm.get(id)).filter(Boolean);
       const evid = files.map(r => `${evRef.get(r.id) ? evRef.get(r.id) + ' ' : ''}${r.name}`).join('\n') || '—';
-      const ver = a.signoff?.img ? `\n\n\n${a.signoff.name}\n${fmtD(a.signoff.at.slice(0, 10))}` : '—';
+      const ver = a.signoff?.img ? `\n\n\n\n\n${a.signoff.name}\n${fmtD(a.signoff.at.slice(0, 10))}` : '—';
       return [String(i + 1), fmtD(a.date), kindLabel(a.kind), textFor(a), evid, ver];
     }),
     theme: 'grid', rowPageBreak: 'avoid',
     styles: { font: SANS, fontSize: 8.5, cellPadding: 2.4, textColor: INK, lineColor: RULE, lineWidth: .2, valign: 'top', overflow: 'linebreak' },
     headStyles: { fillColor: DEEP, textColor: 255, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [249,249,250] },
-    columnStyles: { 0: { cellWidth: 9, halign: 'right' }, 1: { cellWidth: 21 }, 2: { cellWidth: 24 }, 3: { cellWidth: 'auto' }, 4: { cellWidth: 33, fontSize: 7.5, textColor: [70,76,82] }, 5: { cellWidth: 27, fontSize: 7.2, textColor: [70,76,82] } },
+    columnStyles: { 0: { cellWidth: 9, halign: 'center' }, 1: { cellWidth: 21 }, 2: { cellWidth: 24 }, 3: { cellWidth: 'auto' }, 4: { cellWidth: 33, fontSize: 7.5, textColor: [70,76,82] }, 5: { cellWidth: 27, fontSize: 7.2, textColor: [70,76,82] } },
     didParseCell: d => { if (d.section === 'body' && d.column.index === 3) d.cell.styles.fontStyle = 'bold'; },
     willDrawCell: d => { if (d.section === 'body' && (d.column.index === 3 || (d.column.index === 5 && o.items[d.row.index].signoff?.img))) d.cell.text = []; },
     didDrawCell: d => {
