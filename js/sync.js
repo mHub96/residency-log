@@ -176,7 +176,7 @@ async function start(r) {
   const prev = localStorage.getItem('rl.syncUser');
   sess = { token: r.token, device: r.device, user: r.user };
   localStorage.setItem(LS, JSON.stringify(sess));
-  if (r.deviceSecret) { const t = trustMap(); t[r.user.email] = { device: r.device, secret: r.deviceSecret, user: r.user.id }; localStorage.setItem(TRUST, JSON.stringify(t)); }
+  if (r.deviceSecret) { const t = trustMap(); t[r.user.username] = { device: r.device, secret: r.deviceSecret, user: r.user.id }; localStorage.setItem(TRUST, JSON.stringify(t)); }
   await db.rawKvSet('syncSession', { token: r.token, api: API, device: r.device });   // read by the service worker for push
   if (prev !== r.user.id) {
     if (prev) await wipeLocal();
@@ -187,23 +187,30 @@ async function start(r) {
   if (isApproved()) schedule(0);
   return r.user;
 }
-export async function register({ email, password, name, setupCode }) {
-  return start(await call('/api/register', { method: 'POST', body: { email, password, name, setupCode, device: localDevice(), deviceName: deviceName() } }));
+const uname = v => String(v || '').trim().replace(/^@/, '').toLowerCase();
+export async function register({ username, password, name, setupCode }) {
+  return start(await call('/api/register', { method: 'POST', body: { username: uname(username), password, name, setupCode, device: localDevice(), deviceName: deviceName() } }));
 }
-export async function signIn({ email, password }) {
-  return start(await call('/api/login', { method: 'POST', body: { email, password, device: localDevice(), deviceName: deviceName() } }));
+export async function signIn({ username, password }) {
+  return start(await call('/api/login', { method: 'POST', body: { username: uname(username), password, device: localDevice(), deviceName: deviceName() } }));
 }
 // Forgot password: possible only on a phone that has signed in to that account before
-export const canResetHere = email => !!trustMap()[String(email || '').trim().toLowerCase()];
-export async function forgotCheck(email) {
-  const e = String(email || '').trim().toLowerCase(), t = trustMap()[e];
+export const canResetHere = username => !!trustMap()[uname(username)];
+export async function forgotCheck(username) {
+  const u = uname(username), t = trustMap()[u];
   if (!t) throw new ApiError(403, 'untrusted', H.t?.('notRemembered'));
-  return call('/api/forgot', { method: 'POST', body: { email: e, device: t.device, secret: t.secret } });
+  return call('/api/forgot', { method: 'POST', body: { username: u, device: t.device, secret: t.secret } });
 }
-export async function forgotReset(email, password) {
-  const e = String(email || '').trim().toLowerCase(), t = trustMap()[e];
+export async function forgotReset(username, password) {
+  const u = uname(username), t = trustMap()[u];
   if (!t) throw new ApiError(403, 'untrusted', H.t?.('notRemembered'));
-  return start(await call('/api/forgot', { method: 'POST', body: { email: e, device: t.device, secret: t.secret, password, deviceName: deviceName() } }));
+  return start(await call('/api/forgot', { method: 'POST', body: { username: u, device: t.device, secret: t.secret, password, deviceName: deviceName() } }));
+}
+// optional recovery email (empty string removes it)
+export async function setRecoveryEmail(email, password) {
+  const r = await call('/api/email', { method: 'POST', body: { email, password } });
+  if (sess) { sess.user = { ...sess.user, email: r.user.email }; localStorage.setItem(LS, JSON.stringify(sess)); emit(); }
+  return r.user.email;
 }
 export async function refreshMe() {
   const r = await call('/api/me'); if (!sess) return null;
@@ -221,7 +228,7 @@ export async function signOut() {
   signOutLocal();
 }
 export const changePassword = (old, password) => call('/api/password', { method: 'POST', body: { old, password } });
-export const directory = async () => { const r = await call('/api/directory'); people = r.people.map(p => ({ id: p.id, name: p.name })); await db.rawKvSet(PEOPLE, people); return r.people; };
+export const directory = async () => { const r = await call('/api/directory'); people = r.people.map(p => ({ id: p.id, name: p.name, username: p.username })); await db.rawKvSet(PEOPLE, people); return r.people; };
 
 /* ---------------- owner ---------------- */
 export const users = async () => (await call('/api/users')).users;

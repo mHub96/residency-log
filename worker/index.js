@@ -63,7 +63,10 @@ async function hashPass(pass, saltHex) {
 function same(a, b) { if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; }
 async function body(req) { try { return await req.json(); } catch { fail(400, 'bad_json'); } }
 async function nextRev(env) { return (await env.DB.prepare("UPDATE counter SET v = v + 1 WHERE k = 'rev' RETURNING v").first()).v; }
-const publicUser = u => ({ id: u.id, email: u.email, name: u.name, role: u.role, status: u.status, created: u.created });
+const publicUser = u => ({ id: u.id, username: u.username, email: u.email || null, name: u.name, role: u.role, status: u.status, created: u.created });
+// usernames: 3–24 letters (any language), digits, dot, dash or underscore; unique regardless of case
+const cleanUser = v => String(v || '').trim().replace(/^@/, '').toLowerCase();
+const validUser = u => { if (!/^[\p{L}\p{N}._-]{3,24}$/u.test(u)) fail(400, 'bad_username', 'Usernames are 3–24 letters or numbers (dot, dash and underscore allowed)'); };
 const validPass = p => { if (String(p || '').length < 8) fail(400, 'weak_password', 'Use at least 8 characters for the password'); };
 
 async function auth(req, env, { allowPending = false } = {}) {
@@ -123,8 +126,8 @@ async function route(req, env, url, ctx) {
 
   /* ---------- accounts ---------- */
   if (p === '/api/register' && m === 'POST') {
-    const b = await body(req), email = String(b.email || '').trim().toLowerCase(), name = String(b.name || '').trim().slice(0, 80), pass = String(b.password || '');
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail(400, 'bad_email', 'Enter a valid email address');
+    const b = await body(req), username = cleanUser(b.username), name = String(b.name || '').trim().slice(0, 80), pass = String(b.password || '');
+    validUser(username);
     if (!name) fail(400, 'bad_name', 'Enter your name');
     validPass(pass);
     const count = (await env.DB.prepare('SELECT COUNT(*) n FROM users').first()).n;
@@ -133,22 +136,22 @@ async function route(req, env, url, ctx) {
       if (!env.SETUP_CODE || String(b.setupCode || '').trim().toUpperCase() !== env.SETUP_CODE) fail(403, 'setup_code', 'The first account is the owner account and needs the setup code');
       role = 'owner'; status = 'approved';
     }
-    if (await env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first()) fail(409, 'exists', 'An account with this email already exists');
+    if (await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first()) fail(409, 'exists', 'That username is taken — try another');
     const salt = uid(16), id = uid(12);
-    await env.DB.prepare('INSERT INTO users (id,email,name,pass_hash,salt,role,status,created) VALUES (?,?,?,?,?,?,?,?)').bind(id, email, name, await hashPass(pass, salt), salt, role, status, now()).run();
-    if (status === 'pending') await notify(env, ctx, await owners(env), 'signup', 'New sign-up waiting', `${name} (${email}) asked to join`, { user: id });
+    await env.DB.prepare('INSERT INTO users (id,username,name,pass_hash,salt,role,status,created) VALUES (?,?,?,?,?,?,?,?)').bind(id, username, name, await hashPass(pass, salt), salt, role, status, now()).run();
+    if (status === 'pending') await notify(env, ctx, await owners(env), 'signup', 'New sign-up waiting', `${name} (@${username}) asked to join`, { user: id });
     return json({ ok: true, status, ...(await newSession(env, id, b.device, b.deviceName)) });
   }
   if (p === '/api/login' && m === 'POST') {
-    const b = await body(req), email = String(b.email || '').trim().toLowerCase();
-    const u = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
-    if (!u || !same(await hashPass(String(b.password || ''), u.salt), u.pass_hash)) fail(401, 'bad_login', 'Wrong email or password');
+    const b = await body(req), username = cleanUser(b.username);
+    const u = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
+    if (!u || !same(await hashPass(String(b.password || ''), u.salt), u.pass_hash)) fail(401, 'bad_login', 'Wrong username or password');
     if (u.status === 'rejected') fail(403, 'rejected', 'This account was not approved');
     return json({ ok: true, status: u.status, ...(await newSession(env, u.id, b.device, b.deviceName)) });
   }
   if (p === '/api/forgot' && m === 'POST') { // reset on a remembered phone
-    const b = await body(req), email = String(b.email || '').trim().toLowerCase();
-    const u = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
+    const b = await body(req), username = cleanUser(b.username);
+    const u = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
     const t = u && b.device && b.secret ? await env.DB.prepare('SELECT secret_hash FROM device_trust WHERE device_id=? AND user_id=?').bind(String(b.device), u.id).first() : null;
     if (!t || !same(await sha256(String(b.secret)), t.secret_hash)) fail(403, 'untrusted', 'This phone hasn’t been used with this account. Ask the owner to reset your password.');
     if (b.password === undefined) return json({ ok: true, trusted: true, name: u.name });
@@ -174,16 +177,23 @@ async function route(req, env, url, ctx) {
     const salt = uid(16); await env.DB.prepare('UPDATE users SET pass_hash = ?, salt = ? WHERE id = ?').bind(await hashPass(String(b.password), salt), salt, c.user.id).run();
     return json({ ok: true });
   }
+  if (p === '/api/email' && m === 'POST') { // link, change or remove the optional recovery email
+    const c = await auth(req, env), b = await body(req), email = String(b.email || '').trim().toLowerCase();
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail(400, 'bad_email', 'Enter a valid email address');
+    if (!same(await hashPass(String(b.password || ''), c.user.salt), c.user.pass_hash)) fail(401, 'bad_login', 'Password is wrong');
+    await env.DB.prepare('UPDATE users SET email=? WHERE id=?').bind(email || null, c.user.id).run();
+    return json({ ok: true, user: publicUser({ ...c.user, email: email || null }) });
+  }
   if (p === '/api/directory' && m === 'GET') { // people you can tag
     await auth(req, env);
-    const { results } = await env.DB.prepare("SELECT id, name, email FROM users WHERE status='approved' ORDER BY name COLLATE NOCASE").all();
+    const { results } = await env.DB.prepare("SELECT id, name, username FROM users WHERE status='approved' ORDER BY name COLLATE NOCASE").all();
     return json({ people: results });
   }
 
   /* ---------- owner ---------- */
   if (p === '/api/users' && m === 'GET') {
     const c = await auth(req, env); if (c.user.role !== 'owner') fail(403, 'forbidden');
-    const { results } = await env.DB.prepare("SELECT u.id,u.email,u.name,u.role,u.status,u.created,(SELECT COUNT(*) FROM act_members a WHERE a.user_id=u.id AND a.removed=0) entries FROM users u ORDER BY CASE u.status WHEN 'pending' THEN 0 ELSE 1 END, u.created DESC").all();
+    const { results } = await env.DB.prepare("SELECT u.id,u.username,u.email,u.name,u.role,u.status,u.created,(SELECT COUNT(*) FROM act_members a WHERE a.user_id=u.id AND a.removed=0) entries FROM users u ORDER BY CASE u.status WHEN 'pending' THEN 0 ELSE 1 END, u.created DESC").all();
     return json({ users: results });
   }
   const um = p.match(/^\/api\/users\/([a-f0-9]+)\/(approve|reject|remove|resetpass)$/);

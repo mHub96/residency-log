@@ -35,7 +35,7 @@ Open copies of the app detect the new version (on launch, when brought back to t
 show a "A new version of the app is ready — Refresh" banner, and More → About has **Check for updates / Update now**.
 
 ## Accounts, sharing and sync
-Signing in is required — nothing (including `/v1/`) opens otherwise. The first account is the owner (needs the setup code);
+Signing in is required — nothing (including `/v1/`) opens otherwise. Accounts use a custom username (no email needed); a recovery email can be linked later from More, if wanted. The first account is the owner (needs the setup code);
 every later sign-up waits for the owner's approval. A phone that has signed in to an account is remembered: on it,
 "Forgot password" sets a new password straight away and the owner is notified. The owner can also issue a temporary password.
 

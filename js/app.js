@@ -5,7 +5,7 @@ import * as db from './db.js';
 import { buildPDF } from './pdf.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.6.0';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.6.1';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -442,9 +442,9 @@ function tagInput(box, initial, onChange, creator) {
   const chips = box.querySelector('.tchips'), inp = box.querySelector('input'), sug = box.querySelector('.tagsug');
   const name = id => id === Sync.me() ? (Sync.user()?.name || t('you')) + ' (' + t('you') + ')' : (list.find(p => p.id === id)?.name || Sync.nameOf(id) || t('unknownMember'));
   const draw = () => { chips.innerHTML = tags.map(id => `<span class="tchip" data-u="${esc(id)}">${esc(name(id))}<button type="button" aria-label="${esc(t('remove'))} ${esc(name(id))}">${icon('x')}</button></span>`).join(''); };
-  const matches = () => { const q = inp.value.trim().toLowerCase(); if (!q) return []; return list.filter(p => p.id !== Sync.me() && !tags.includes(p.id) && (p.name.toLowerCase().includes(q) || (p.email || '').toLowerCase().startsWith(q))).slice(0, 6); };
+  const matches = () => { const q = inp.value.trim().toLowerCase(); if (!q) return []; return list.filter(p => p.id !== Sync.me() && !tags.includes(p.id) && (p.name.toLowerCase().includes(q) || (p.username || '').startsWith(q.replace(/^@/, '')))).slice(0, 6); };
   const showSug = () => { const m = matches(); hi = Math.min(hi, Math.max(0, m.length - 1)); sug.hidden = !m.length && !inp.value.trim();
-    sug.innerHTML = m.length ? m.map((p, i) => `<button type="button" role="option" data-id="${esc(p.id)}" aria-selected="${i === hi}">${icon('user')}<span><b>${esc(p.name)}</b>${p.email ? `<small>${esc(p.email)}</small>` : ''}</span></button>`).join('') : `<div class="none">${esc(t('noSuchMember'))}</div>`; };
+    sug.innerHTML = m.length ? m.map((p, i) => `<button type="button" role="option" data-id="${esc(p.id)}" aria-selected="${i === hi}">${icon('user')}<span><b>${esc(p.name)}</b>${p.username ? `<small dir="ltr">@${esc(p.username)}</small>` : ''}</span></button>`).join('') : `<div class="none">${esc(t('noSuchMember'))}</div>`; };
   const add = id => { if (!id || tags.includes(id)) return; tags.push(id); inp.value = ''; draw(); showSug(); onChange(); inp.focus(); };
   inp.addEventListener('input', () => { hi = 0; showSug(); });
   inp.addEventListener('keydown', e => {
@@ -947,26 +947,26 @@ function gate(mode = 'in', email = '') {
     const after = u => { if (u.status === 'approved') done(); else show('pending'); };
     const langBtn = `<button class="ib glang" id="gLang" aria-label="${esc(getLang() === 'ar' ? 'English' : 'العربية')}">${icon('globe')}<b>${getLang() === 'ar' ? 'EN' : 'ع'}</b></button>`;
     const brand = `<div class="gbrand"><span class="mark"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/><path d="M12 7v6M9 10h6"/></svg></span><div><h1>Residency Log</h1><p>${esc(t('gateTag'))}</p></div></div>`;
-    const field = (id, ic, label, type, extra = '') => `<div class="f"><label for="${id}">${icon(ic)}${label}</label><input class="inp" id="${id}" type="${type}" dir="${type === 'text' && id === 'gN' ? 'auto' : 'ltr'}" ${extra}></div>`;
+    const field = (id, ic, label, type, extra = '') => `<div class="f"><label for="${id}">${icon(ic)}${label}</label><input class="inp" id="${id}" type="${type}" dir="${id === 'gN' || id === 'gE' ? 'auto' : 'ltr'}" ${extra}></div>`;
     const err = `<p class="err" id="gErr" role="alert"></p>`;
     function show(m, opts = {}) {
       mode = m;
       const u = Sync.user();
       const views = {
         in: `<h2>${t('signIn')}</h2><p class="hint">${esc(t('gateInD'))}</p><form id="gF" novalidate>
-            ${field('gE', 'cloud', t('email'), 'email', `required autocomplete="username" inputmode="email" value="${esc(email)}"`)}
+            ${field('gE', 'user', t('username'), 'text', `required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(email)}"`)}
             ${field('gP', 'lock', t('password'), 'password', 'required autocomplete="current-password"')}
             ${err}<button class="btn primary block" type="submit">${icon('cloud')}${t('signIn')}</button></form>
             <div class="glinks"><button class="linkbtn" data-go="forgot">${t('forgot')}</button><button class="linkbtn" data-go="up">${t('noAccount')}</button></div>`,
         up: `<h2>${t('createAcc')}</h2><p class="hint">${esc(t('createAccD'))}</p><form id="gF" novalidate>
             ${field('gN', 'user', t('fullName'), 'text', 'required autocomplete="name"')}
-            ${field('gE', 'cloud', t('email'), 'email', `required autocomplete="username" inputmode="email" value="${esc(email)}"`)}
+            ${field('gE', 'user', t('username'), 'text', `required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(email)}"`)}<small class="hint">${esc(t('usernameRule'))}</small>
             ${field('gP', 'lock', t('password'), 'password', 'required minlength="8" autocomplete="new-password"')}<small class="hint">${esc(t('passRule'))}</small>
             <details class="f gowner"><summary class="hint">${esc(t('ownerQ'))}</summary><input class="inp" id="gC" autocomplete="off" dir="ltr" placeholder="${esc(t('setupCode'))}" style="margin-top:8px;text-transform:uppercase"><small class="hint">${esc(t('setupCodeD'))}</small></details>
             ${err}<button class="btn primary block" type="submit">${icon('check')}${t('createAcc')}</button></form>
             <div class="glinks"><button class="linkbtn" data-go="in">${t('haveAccount')}</button></div>`,
         forgot: `<h2>${t('forgotT')}</h2><p class="hint">${esc(t('forgotD'))}</p><form id="gF" novalidate>
-            ${field('gE', 'cloud', t('email'), 'email', `required autocomplete="username" inputmode="email" value="${esc(email)}"`)}
+            ${field('gE', 'user', t('username'), 'text', `required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(email)}"`)}
             ${opts.trusted ? field('gP', 'lock', t('newPass'), 'password', 'required minlength="8" autocomplete="new-password"') + `<small class="hint">${esc(t('passRule'))}</small>` + field('gP2', 'lock', t('confirmPass'), 'password', 'required minlength="8" autocomplete="new-password"') : ''}
             ${err}<button class="btn primary block" type="submit">${icon(opts.trusted ? 'check' : 'lock')}${opts.trusted ? t('setNewPass') : t('continue')}</button></form>
             <div class="glinks"><button class="linkbtn" data-go="in">${t('backToSignIn')}</button></div>`,
@@ -985,9 +985,10 @@ function gate(mode = 'in', email = '') {
         e.preventDefault(); E.textContent = ''; const b = F.querySelector('[type=submit]'); busy(true, b);
         email = g.querySelector('#gE').value.trim(); const pw = g.querySelector('#gP')?.value || '';
         try {
-          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error(t('badEmail'));
-          if (mode === 'in') after(await Sync.signIn({ email, password: pw }));
-          else if (mode === 'up') { const n = g.querySelector('#gN').value.trim(); if (!n) throw new Error(t('needName')); after(await Sync.register({ email, password: pw, name: n, setupCode: g.querySelector('#gC')?.value.trim().toUpperCase() })); }
+          email = email.replace(/^@/, '');
+          if (!/^[\p{L}\p{N}._-]{3,24}$/u.test(email)) throw new Error(t('badUsername'));
+          if (mode === 'in') after(await Sync.signIn({ username: email, password: pw }));
+          else if (mode === 'up') { const n = g.querySelector('#gN').value.trim(); if (!n) throw new Error(t('needName')); after(await Sync.register({ username: email, password: pw, name: n, setupCode: g.querySelector('#gC')?.value.trim().toUpperCase() })); }
           else if (!opts.trusted) { await Sync.forgotCheck(email); show('forgot', { trusted: true }); }
           else { if (pw !== g.querySelector('#gP2').value) throw new Error(t('passMismatch')); after(await Sync.forgotReset(email, pw)); toast(t('passReset'), 'lock'); }
         } catch (er) { E.textContent = er.code === 'offline' ? t('gateOffline') : (er.message || t('syncErr')); g.querySelector('.gcard').classList.remove('shake'); void g.offsetWidth; g.querySelector('.gcard').classList.add('shake'); busy(false, b); }
@@ -1012,53 +1013,25 @@ function cloudRows() {
   const st = Sync.status(), chev = icon('chevR', 'chev');
   if (!st.signedIn) return '';
   const u = st.user, line = st.busy ? t('syncing') : st.lastErr ? (navigator.onLine ? t('syncErr') : t('syncOffline')) : t('syncedAgo', { x: ago(st.lastOk) }) + (st.pending ? ' · ' + t('syncPending', { n: st.pending }) : '');
-  return `<div class="rowbtn" style="cursor:default"><span class="ii"${st.lastErr && !st.busy ? '' : ' style="background:var(--accent-soft);color:var(--accent)"'}>${icon('cloud')}</span><span class="tt"><b>${esc(u.name)}${u.role === 'owner' ? ` <small class="pill">${esc(t('owner'))}</small>` : ''}</b><span>${esc(u.email)} · <span id="cLine">${esc(line)}</span></span></span><button class="btn" id="cNow" style="min-height:38px;padding:0 14px">${icon('cloud')}${esc(t('syncNow'))}</button></div>
+  return `<div class="rowbtn" style="cursor:default"><span class="ii"${st.lastErr && !st.busy ? '' : ' style="background:var(--accent-soft);color:var(--accent)"'}>${icon('cloud')}</span><span class="tt"><b>${esc(u.name)}${u.role === 'owner' ? ` <small class="pill">${esc(t('owner'))}</small>` : ''}</b><span><bdi>@${esc(u.username || '')}</bdi> · <span id="cLine">${esc(line)}</span></span></span><button class="btn" id="cNow" style="min-height:38px;padding:0 14px">${icon('cloud')}${esc(t('syncNow'))}</button></div>
     ${u.role === 'owner' ? `<button class="rowbtn" id="cMembers"><span class="ii">${icon('users')}</span><span class="tt"><b>${t('members')}</b><span>${esc(t('membersD'))}</span></span>${CL.pending ? `<span class="badge">${CL.pending}</span>` : ''}${chev}</button>` : ''}
+    <button class="rowbtn" id="cMail"><span class="ii">${icon('cloud')}</span><span class="tt"><b>${t('recEmail')}</b><span>${u.email ? `<bdi>${esc(u.email)}</bdi>` : esc(t('recEmailNone'))}</span></span>${chev}</button>
     <button class="rowbtn" id="cNotif"><span class="ii">${icon('bell')}</span><span class="tt"><b>${t('notifs')}</b><span id="cPushSt">${esc(t('notifsD'))}</span></span>${chev}</button>
     <button class="rowbtn" id="cPass"><span class="ii">${icon('lock')}</span><span class="tt"><b>${t('changePass')}</b></span>${chev}</button>
     <button class="rowbtn" id="cOut"><span class="ii">${icon('logout')}</span><span class="tt"><b>${t('signOut')}</b><span>${esc(t('signOutD'))}</span></span></button>`;
 }
 function bindCloud() {
-  $('#cSign')?.addEventListener('click', () => accountSheet('in'));
   $('#cNow')?.addEventListener('click', async e => { const b = e.currentTarget; b.disabled = true; try { await Sync.syncNow(); toast(t('syncDone'), 'cloud'); } catch (er) { toast(er.message || t('syncErr'), 'info'); } finally { b.disabled = false; } });
   $('#cMembers')?.addEventListener('click', membersSheet);
   $('#cPass')?.addEventListener('click', passwordSheet);
   $('#cNotif')?.addEventListener('click', notifSheet);
+  $('#cMail')?.addEventListener('click', recoverySheet);
   Sync.pushState().then(p => { const el = $('#cPushSt'); if (el) el.textContent = t('push_' + p); });
   $('#cOut')?.addEventListener('click', async () => { if (await ask(t('signOut'), t('signOutB'), t('signOut'))) { await Sync.signOut(); location.reload(); } });
   if (Sync.user()?.role === 'owner') Sync.users().then(us => { const n = us.filter(u => u.status === 'pending').length; if (n !== CL.pending) { CL.pending = n; if (S.view === 'more') renderMore(); } }).catch(() => {});
 }
 Sync.onStatus(st => { const el = $('#cLine'); if (!el) return; el.textContent = st.busy ? t('syncing') : st.lastErr ? (st.online ? t('syncErr') : t('syncOffline')) : t('syncedAgo', { x: ago(st.lastOk) }) + (st.pending ? ' · ' + t('syncPending', { n: st.pending }) : ''); });
 
-function accountSheet(mode = 'in') {
-  const sh = openSheet({ title: mode === 'in' ? t('signIn') : t('createAcc'), html: `
-    <div class="seg" id="acMode" style="margin-bottom:14px"><button data-m="in" aria-pressed="${mode === 'in'}">${t('signIn')}</button><button data-m="up" aria-pressed="${mode === 'up'}">${t('createAcc')}</button></div>
-    <p class="hint" style="margin:0 0 14px">${esc(mode === 'in' ? t('signInD') : t('createAccD'))}</p>
-    <form id="acF" autocomplete="on">
-      ${mode === 'up' ? `<div class="f"><label for="acN">${icon('user')}${t('fullName')}</label><input class="inp" id="acN" required autocomplete="name" value="${esc(S.profile?.name || '')}"></div>` : ''}
-      <div class="f"><label for="acE">${icon('cloud')}${t('email')}</label><input class="inp" id="acE" type="email" required autocomplete="username" inputmode="email" dir="ltr"></div>
-      <div class="f"><label for="acP">${icon('lock')}${t('password')}</label><input class="inp" id="acP" type="password" required minlength="${mode === 'up' ? 8 : 1}" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" dir="ltr">${mode === 'up' ? `<small class="hint">${esc(t('passRule'))}</small>` : ''}</div>
-      ${mode === 'up' ? `<details class="f" style="margin-top:4px"><summary class="hint" style="cursor:pointer">${esc(t('ownerQ'))}</summary><input class="inp" id="acC" autocomplete="off" dir="ltr" placeholder="${esc(t('setupCode'))}" style="margin-top:8px;text-transform:uppercase"><small class="hint">${esc(t('setupCodeD'))}</small></details>` : ''}
-      <p class="err" id="acErr" role="alert" style="color:var(--danger,#c0392b);min-height:1.2em;margin:8px 0 0"></p>
-      <button class="btn primary block" id="acGo" type="submit">${icon(mode === 'in' ? 'cloud' : 'check')}${esc(mode === 'in' ? t('signIn') : t('createAcc'))}</button>
-    </form>` });
-  const b = sh.body;
-  b.querySelector('#acMode').onclick = e => { const x = e.target.closest('[data-m]'); if (x && x.dataset.m !== mode) { sh.close(true); setTimeout(() => accountSheet(x.dataset.m), 60); } };
-  b.querySelector('#acF').onsubmit = async e => {
-    e.preventDefault(); const go = b.querySelector('#acGo'), err = b.querySelector('#acErr'); err.textContent = ''; go.disabled = true;
-    const email = b.querySelector('#acE').value.trim(), password = b.querySelector('#acP').value;
-    try {
-      if (mode === 'in') { const u = await Sync.signIn({ email, password }); sh.close(true); toast(t('welcomeBack', { x: u.name }), 'cloud'); renderMore(); }
-      else {
-        const st = await Sync.register({ email, password, name: b.querySelector('#acN').value.trim(), setupCode: b.querySelector('#acC')?.value.trim().toUpperCase() });
-        sh.close(true);
-        if (st === 'approved') { toast(t('ownerReady'), 'cloud'); renderMore(); }
-        else await ask(t('pendingT'), t('pendingB'), 'OK');
-      }
-    } catch (er) { err.textContent = er.code === 'offline' ? t('syncOffline') : (er.message || t('syncErr')); go.disabled = false; }
-  };
-  setTimeout(() => b.querySelector(mode === 'up' ? '#acN' : '#acE')?.focus(), 400);
-}
 function passwordSheet() {
   const sh = openSheet({ title: t('changePass'), html: `<form id="pwF">
     <div class="f"><label for="pwO">${icon('lock')}${t('curPass')}</label><input class="inp" id="pwO" type="password" required autocomplete="current-password" dir="ltr"></div>
@@ -1073,7 +1046,7 @@ async function membersSheet() {
     let us; try { us = await Sync.users(); } catch (e) { sh.body.querySelector('#mbList').innerHTML = `<div class="rowbtn" style="cursor:default">${esc(e.message)}</div>`; return; }
     CL.pending = us.filter(u => u.status === 'pending').length;
     sh.body.querySelector('#mbList').innerHTML = us.map(u => `<div class="rowbtn" style="cursor:default;flex-wrap:wrap;row-gap:8px" data-u="${u.id}">
-      <span class="ii">${icon(u.role === 'owner' ? 'shield' : 'user')}</span><span class="tt"><b>${esc(u.name)}${u.role === 'owner' ? ` <small class="pill">${esc(t('owner'))}</small>` : ''}</b><span><bdi>${esc(u.email)}</bdi> · ${esc(u.status === 'pending' ? t('stPending') : u.status === 'rejected' ? t('stRejected') : `${u.entries} ${u.entries === 1 ? t('entry') : t('entries')}`)}</span></span>
+      <span class="ii">${icon(u.role === 'owner' ? 'shield' : 'user')}</span><span class="tt"><b>${esc(u.name)}${u.role === 'owner' ? ` <small class="pill">${esc(t('owner'))}</small>` : ''}</b><span><bdi>@${esc(u.username)}</bdi>${u.email ? ` · <bdi>${esc(u.email)}</bdi>` : ''} · ${esc(u.status === 'pending' ? t('stPending') : u.status === 'rejected' ? t('stRejected') : `${u.entries} ${u.entries === 1 ? t('entry') : t('entries')}`)}</span></span>
       ${u.role === 'owner' ? '' : u.status === 'pending' ? `<span style="display:flex;gap:6px;flex:none"><button class="btn primary" data-a="approve" style="min-height:38px;padding:0 12px">${icon('check')}${t('approve')}</button><button class="btn" data-a="reject" style="min-height:38px;padding:0 12px">${t('reject')}</button></span>`
         : u.status === 'approved' ? `<span style="display:flex;gap:6px;flex:none"><button class="btn" data-a="view" style="min-height:38px;padding:0 12px">${icon('log')}${t('viewLog')}</button><button class="ib" data-a="resetpass" aria-label="${esc(t('resetPassFor'))}" title="${esc(t('resetPassFor'))}">${icon('lock')}</button><button class="ib" data-a="remove" aria-label="${esc(t('removeUser'))}">${icon('trash')}</button></span>`
         : `<span style="display:flex;gap:6px;flex:none"><button class="btn" data-a="approve" style="min-height:38px;padding:0 12px">${t('approve')}</button><button class="ib" data-a="remove" aria-label="${esc(t('removeUser'))}">${icon('trash')}</button></span>`}</div>`).join('');
@@ -1109,6 +1082,19 @@ async function memberLog(id, name) {
   }
   sh.body.onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; const a = acts.find(x => (x.files || []).includes(b.dataset.f)); const list = a.files.map(f => L.files.get(f)).filter(r => r?.image); const r = L.files.get(b.dataset.f); if (r.image) openViewer(list, list.indexOf(r), b.querySelector('img')); else openDoc(r); };
   sh.onClose = () => { urls.forEach(u => URL.revokeObjectURL(u)); };
+}
+function recoverySheet() {
+  const cur = Sync.user()?.email || '';
+  const sh = openSheet({ title: t('recEmail'), html: `<p class="hint" style="margin:0 0 14px">${esc(t('recEmailD'))}</p><form id="reF">
+    <div class="f"><label for="reE">${icon('cloud')}${t('email')} <span class="opt">(${t('optional')})</span></label><input class="inp" id="reE" type="email" inputmode="email" autocomplete="email" dir="ltr" value="${esc(cur)}"></div>
+    <div class="f"><label for="reP">${icon('lock')}${t('confirmWithPass')}</label><input class="inp" id="reP" type="password" required autocomplete="current-password" dir="ltr"></div>
+    <p class="err" id="reErr" role="alert" style="color:var(--danger,#c0392b);min-height:1.2em;margin:8px 0 0"></p>
+    <button class="btn primary block" type="submit">${icon('check')}${t('save')}</button>
+    ${cur ? `<button class="btn block" type="button" id="reRm" style="margin-top:10px">${icon('trash')}${t('recEmailRemove')}</button>` : ''}</form>` });
+  const go = async email => { const E = sh.body.querySelector('#reErr'); E.textContent = ''; const pw = sh.body.querySelector('#reP').value; if (!pw) { E.textContent = t('needPass'); return; }
+    try { await Sync.setRecoveryEmail(email, pw); sh.close(true); toast(email ? t('recEmailSaved') : t('recEmailRemoved'), 'check'); renderMore(); } catch (er) { E.textContent = er.message; } };
+  sh.body.querySelector('#reF').onsubmit = e => { e.preventDefault(); const v = sh.body.querySelector('#reE').value.trim(); if (v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { sh.body.querySelector('#reErr').textContent = t('badEmail'); return; } go(v); };
+  sh.body.querySelector('#reRm')?.addEventListener('click', () => go(''));
 }
 async function notifSheet() {
   const st = await Sync.pushState();
