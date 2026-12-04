@@ -4,7 +4,7 @@ import { t, setLang, getLang, locale, STR } from './i18n.js';
 import * as db from './db.js';
 import { buildPDF } from './pdf.js';
 import { Cats } from './cats.js';
-const APP_VERSION = '2.4.0';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.4.1';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -23,6 +23,7 @@ const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Mat
 const ext = n => (n.split('.').pop() || 'FILE').slice(0, 5).toUpperCase();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const CAT_MAX = 12;   // custom cat count upper bound
 const ls = { get: k => { try { return localStorage.getItem('rl.' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('rl.' + k, v); } catch {} } };
 
 const KINDS = {
@@ -41,7 +42,7 @@ const VIEWS = ['log', 'calendar', 'progress', 'more'];
 
 /* ================= state ================= */
 const S = { profile: null, acts: [], files: new Map(), filter: 'all', query: '', targets: {}, yearStart: null,
-  cats: ls.get('cats') === '1', catSound: ls.get('catSound') !== '0', catCount: +(ls.get('catCount') || 2),
+  cats: ls.get('cats') === '1', catSound: ls.get('catSound') !== '0', catCount: Math.max(1, Math.min(CAT_MAX, Math.round(+ls.get('catCount') || 2))),
   skin: ls.get('skin') || 'ledger', mode: ls.get('mode') || 'auto', view: 'log', cal: new Date(), calSel: today(), prevNums: {} };
 const session = new Map(), urlCache = new Map();
 const thumbURL = r => { if (!r?.thumb) return ''; if (!urlCache.has(r.id)) urlCache.set(r.id, URL.createObjectURL(r.thumb)); return urlCache.get(r.id); };
@@ -713,7 +714,8 @@ function renderMore() {
     <section class="sec"><div class="sec-h"><h2>${t('funT')}</h2></div><div class="group">
       <div class="rowbtn" style="cursor:default"><span class="ii">${icon('sparkCat')}</span><span class="tt"><b>${t('cats')}</b><span>${esc(t('catsD'))}</span></span><button class="switch" id="swCats" role="switch" aria-checked="${S.cats}" aria-label="${esc(t('cats'))}"></button></div>
       ${S.cats ? `<div class="rowbtn" style="cursor:default"><span class="ii">${icon('sound')}</span><span class="tt"><b>${t('catSound')}</b></span><button class="switch" id="swSound" role="switch" aria-checked="${S.catSound}" aria-label="${esc(t('catSound'))}"></button></div>
-      <div class="rowbtn" style="cursor:default"><span class="ii">${icon('paw')}</span><span class="tt"><b>${t('catCount')}</b></span><div class="seg three" id="catN" style="width:150px;gap:6px">${[1, 2, 3].map(n => `<button data-n="${n}" aria-pressed="${S.catCount === n}" style="min-height:40px">${n}</button>`).join('')}</div></div>` : ''}
+      <div class="rowbtn catn" style="cursor:default;flex-wrap:wrap;row-gap:10px"><span class="ii">${icon('paw')}</span><span class="tt"><b>${t('catCount')}</b><span>${esc(t('catCountD', { n: CAT_MAX }))}</span></span><div class="seg" id="catN" style="grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.7fr);gap:6px;flex:1 0 100%">${[1, 2, 3].map(n => `<button data-n="${n}" aria-pressed="${S.catCount === n && !S.catCustom}" style="min-height:42px">${n}</button>`).join('')}<button data-n="c" aria-pressed="${S.catCount > 3 || !!S.catCustom}" style="min-height:42px">${t('catCustom')}</button></div>
+        ${S.catCount > 3 || S.catCustom ? `<div class="stepper" id="catStep" style="flex:1 0 100%;justify-content:space-between"><span style="font-size:13.5px;color:var(--ink-2,inherit)">${esc(t('catHow'))}</span><span style="display:flex;align-items:center;gap:6px"><button data-d="-1" aria-label="−">−</button><output aria-live="polite">${S.catCount}</output><button data-d="1" aria-label="+">+</button></span></div>` : ''}</div>` : ''}
     </div></section>
     <section class="sec"><div class="sec-h"><h2>${t('dataT')}</h2></div><div class="group">
       <button class="rowbtn" id="mReport"><span class="ii">${icon('report')}</span><span class="tt"><b>${t('pdfReport')}</b></span>${chev}</button>
@@ -737,7 +739,18 @@ function renderMore() {
   const applyCats = () => { ls.set('cats', S.cats ? '1' : '0'); ls.set('catSound', S.catSound ? '1' : '0'); ls.set('catCount', S.catCount); Cats.set({ on: S.cats, sound: S.catSound, count: S.catCount }); };
   $('#swCats').onclick = () => { S.cats = !S.cats; applyCats(); renderMore(); if (S.cats && S.catSound) Cats.sample(); };
   $('#swSound')?.addEventListener('click', () => { S.catSound = !S.catSound; applyCats(); $('#swSound').setAttribute('aria-checked', S.catSound); if (S.catSound) Cats.sample(); });
-  $('#catN')?.addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; S.catCount = +b.dataset.n; $$('#catN button').forEach(x => x.setAttribute('aria-pressed', x === b)); applyCats(); });
+  $('#catN')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-n]'); if (!b) return;
+    if (b.dataset.n === 'c') { S.catCustom = true; if (S.catCount <= 3) S.catCount = 4; }
+    else { S.catCustom = false; S.catCount = +b.dataset.n; }
+    applyCats(); renderMore();
+  });
+  $('#catStep')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-d]'); if (!b) return;
+    const n = Math.max(1, Math.min(CAT_MAX, S.catCount + +b.dataset.d)); if (n === S.catCount) return;
+    S.catCount = n; $('#catStep output').textContent = n; applyCats();
+    $$('#catN button').forEach(x => x.setAttribute('aria-pressed', x.dataset.n === 'c'));
+  });
   $('#mUpd').onclick = e => checkForUpdates(e.currentTarget);
   $('#mReport').onclick = exportSheet; $('#mOut').onclick = exportBackup; $('#mIn').onclick = importBackup; $('#mWipe').onclick = wipe;
   $('#mInstall')?.addEventListener('click', async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; renderMore(); });

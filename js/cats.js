@@ -105,7 +105,7 @@ const Sound = {
   },
   load() {
     if (this.loading || !this.ctx) return this.loading;
-    const files = { meow1: 'sounds/meow1.wav', meow2: 'sounds/meow2.wav', purr: 'sounds/purr.wav' };
+    const files = { meow1: 'sounds/meow1.wav', meow2: 'sounds/meow2.wav', meow3: 'sounds/meow3.wav', purr: 'sounds/purr.wav' };
     this.loading = Promise.all(Object.entries(files).map(async ([k, u]) => { try { const ab = await (await fetch(u)).arrayBuffer(); this.bufs[k] = await new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej)); } catch (e) { console.warn('cat sound', k, e); } }));
     return this.loading;
   },
@@ -114,9 +114,13 @@ const Sound = {
     const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = vol;
     s.connect(g).connect(this.master); s.start();
   },
-  meow(pitch, kind = 'any') {
-    if (kind === 'mew') return this.play('meow2', pitch * .84 * rand(.97, 1.03), .8);   // softer, lower: apologetic
-    this.play(kind === 'any' ? pick(['meow1', 'meow2']) : kind, pitch * rand(.96, 1.04));
+  // Pitch is changed by playback speed, so it is kept within ±10 % — enough to tell cats apart
+  // without squeezing a meow short. kind: 'any' (the cat's own voice), 'mew' (soft, apologetic), 'yelp' (startled).
+  meow(pitch, kind = 'any', voice = 'meow1') {
+    const r = Math.max(.88, Math.min(1.1, pitch * rand(.98, 1.02)));
+    if (kind === 'mew') return this.play('meow3', Math.max(.86, r * .94), .75);
+    if (kind === 'yelp') return this.play('meow3', Math.min(1.1, r * 1.05), .9);
+    this.play(kind === 'any' ? (Math.random() < .7 ? voice : pick(['meow1', 'meow2', 'meow3'])) : kind, r);
   },
   purr() {
     const c = this.ensure(), b = this.bufs.purr; if (!c || !b) return () => {};
@@ -157,7 +161,7 @@ function candidates(forPush) {
 
 class Cat {
   constructor(v) {
-    this.v = v; this.tok = 0; this.mode = null; this.pitch = rand(.9, 1.16); this.left = false; this.pose = 'sit'; this.face = ''; this.hold = false; this.alive = true; this.away = false; this.born = Date.now();
+    this.v = v; this.tok = 0; this.mode = null; this.pitch = rand(.92, 1.08); this.voice = pick(['meow1', 'meow2', 'meow3']); this.left = false; this.pose = 'sit'; this.face = ''; this.hold = false; this.alive = true; this.away = false; this.born = Date.now();
     this.el = document.createElement('div'); this.el.innerHTML = catSVG(v); layer.append(this.el);
     this.enterFromEdge(); this.setPose('walk'); this.bind(); this.loop();
   }
@@ -198,7 +202,7 @@ class Cat {
     this.setPose('sit');
   }
   say(text, kind = 'any') {
-    if (Sound.on) Sound.meow(this.pitch, kind);
+    if (Sound.on) Sound.meow(this.pitch, kind === 'meow1' || kind === 'meow2' ? 'any' : kind, this.voice);
     const b = document.createElement('div'); b.className = 'meow'; b.textContent = text;
     b.style.left = (this.x - 18) + 'px'; b.style.top = (this.y - FEET - 26) + 'px'; layer.append(b); setTimeout(() => b.remove(), 1750);
   }
@@ -227,7 +231,7 @@ class Cat {
     if (this.mode || this.sorry) return;
     this.interrupt(); this.mode = 'away'; this.hold = false;
     if (knocked?.cat === this && !this.sorry) { knocked.el.getAnimations().forEach(x => x.cancel()); knocked.el.style.visibility = ''; knocked = null; }
-    if (Sound.on) Sound.meow(this.pitch * 1.25, 'meow2');
+    if (Sound.on) Sound.meow(this.pitch, 'yelp');
     this.setFace(''); this.setPose('startle');
     const y0 = this.y; for (let i = 0; i <= 8; i++) { this.y = y0 - 14 * Math.sin(Math.PI * i / 8); this.draw(); await sleep(22); } this.y = y0; this.draw();
     const goLeft = this.x < innerWidth / 2; this.left = goLeft;
@@ -296,7 +300,7 @@ class Cat {
       { transform: `translate(${dir * 80}px,${fall}px) rotate(${dir * 95}deg)` }
     ], { duration: 1300, easing: 'cubic-bezier(.5,0,.75,.4)', fill: 'forwards' }).finished.then(() => clone.remove()).catch(() => clone.remove());
     setTimeout(() => Sound.on && Sound.thud(), 1150);
-    await sleep(420); if (Sound.on) Sound.meow(this.pitch * 1.18, 'meow2');
+    await sleep(420); if (Sound.on) Sound.meow(this.pitch, 'yelp');
     const r = docRect(el), b = bounds();
     const ty = r.height > 70 ? r.cy + 38 : r.bottom;
     await this.moveTo(Math.max(b.x0, Math.min(b.x1, r.cx)), Math.max(b.y0, Math.min(document.documentElement.scrollHeight - 8, ty)));
@@ -376,7 +380,7 @@ export const Cats = {
   init(h) { hooks = { ...hooks, ...h }; },
   set({ on, sound, count }) {
     Sound.on = !!sound; if (on && sound) Sound.ensure();
-    maxCats = on ? Math.max(1, Math.min(3, count || 1)) : 0;
+    maxCats = on ? Math.max(1, Math.min(12, Math.round(count) || 1)) : 0;
     if (!on) {
       enabled = false; clearTimeout(joinTimer);
       if (knocked?.el) knocked.el.style.visibility = ''; knocked = null;

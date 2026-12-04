@@ -58,7 +58,7 @@ export const STR = {
     storage: 'Storage', erase: 'Erase all data on this device', eraseT: 'Erase everything?', eraseB: 'All entries, previews, sign-offs and your profile will be removed from this device. Original files are not affected. This cannot be undone.', eraseBtn: 'Erase',
     install: 'Install app', installB: 'Add Residency Log to your home screen', aboutT: 'About', privacy: 'Everything is stored only on this device. Original images and files are never copied — the app links to them where they are.',
     rights: '© {y} Ph. Hanan Abdulameer. All rights reserved.', design1: 'Open Design 1',
-    funT: 'Fun', cats: 'Playful cats', catsD: 'Cats wander in one by one, play with anything on screen, meow, scratch — and sometimes knock things over. Tap a cat to shoo it, stroke it to hear it purr; tap the guilty one to put things back.', catSound: 'Cat sounds', catCount: 'Up to this many cats',
+    funT: 'Fun', cats: 'Playful cats', catsD: 'Cats wander in one by one, play with anything on screen, meow, scratch — and sometimes knock things over. Tap a cat to shoo it, stroke it to hear it purr; tap the guilty one to put things back.', catSound: 'Cat sounds', catCount: 'Up to this many cats', catCountD: 'Pick 1–3, or choose Custom for up to {n}.', catCustom: 'Custom', catHow: 'Number of cats',
     catMeows: 'Meow!|Mrrp?|Mew~|Meeeow|Prrr…|Nya!', catSorry: 'Oops… sorry?',
     exported: 'Backup exported', importT: 'Import backup?', importB2: 'Adds {n} entries. Entries with the same ID are replaced.', importBtn: 'Import', imported: 'Imported {n} entries', importFail: 'Import failed: {x}',
     // profile
@@ -129,7 +129,7 @@ export const STR = {
     storage: 'التخزين', erase: 'محو جميع البيانات من هذا الجهاز', eraseT: 'محو كل شيء؟', eraseB: 'ستُحذف جميع الإدخالات والمعاينات والتواقيع وملفك الشخصي من هذا الجهاز. لن تتأثر الملفات الأصلية. لا يمكن التراجع عن ذلك.', eraseBtn: 'محو',
     install: 'تثبيت التطبيق', installB: 'أضف سجل الإقامة إلى الشاشة الرئيسية', aboutT: 'حول', privacy: 'تُحفظ جميع البيانات على هذا الجهاز فقط. لا يتم نسخ الصور والملفات الأصلية أبداً — يرتبط التطبيق بها في مكانها.',
     rights: '© {y} الصيدلانية حنان عبد الأمير. جميع الحقوق محفوظة.', design1: 'فتح التصميم الأول',
-    funT: 'للمرح', cats: 'قطط مرحة', catsD: 'تصل القطط واحدة تلو الأخرى، وتلعب بأي شيء على الشاشة وتموء وتخدش — وأحياناً تُسقط الأشياء. اضغط على القطة لتهرب، وداعبها لتسمع خرخرتها؛ واضغط على المذنبة لتعيد كل شيء إلى مكانه.', catSound: 'أصوات القطط', catCount: 'الحد الأقصى للقطط',
+    funT: 'للمرح', cats: 'قطط مرحة', catsD: 'تصل القطط واحدة تلو الأخرى، وتلعب بأي شيء على الشاشة وتموء وتخدش — وأحياناً تُسقط الأشياء. اضغط على القطة لتهرب، وداعبها لتسمع خرخرتها؛ واضغط على المذنبة لتعيد كل شيء إلى مكانه.', catSound: 'أصوات القطط', catCount: 'الحد الأقصى للقطط', catCountD: 'اختر من 1 إلى 3، أو «مخصص» حتى {n}.', catCustom: 'مخصص', catHow: 'عدد القطط',
     catMeows: 'مياو!|مرررب؟|مِيو~|ميااااو|خرررر…|نيا!', catSorry: 'أوه… آسفة؟',
     exported: 'تم تصدير النسخة الاحتياطية', importT: 'استيراد النسخة الاحتياطية؟', importB2: 'سيضيف {n} إدخالاً. تُستبدل الإدخالات ذات المعرّف نفسه.', importBtn: 'استيراد', imported: 'تم استيراد {n} إدخالاً', importFail: 'فشل الاستيراد: {x}',
     welcome: 'أهلاً بك — أعدّ ملفك الشخصي', welcomeB: 'يبقى سجلّك على هذا الهاتف فقط. أعدّ ملفك الشخصي مرة واحدة؛ وسيظهر في رأس كل تقرير PDF.',
