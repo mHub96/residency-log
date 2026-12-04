@@ -8,7 +8,7 @@
 .cats{position:absolute;inset:0;overflow:hidden;contain:layout paint;z-index:36;pointer-events:none}
 /* falling elements live in their own fixed, clipped overlay */
 .cat-fx{position:fixed;inset:0;overflow:hidden;contain:strict;z-index:37;pointer-events:none}
-.cat{position:absolute;left:0;top:0;width:110px;height:86px;pointer-events:auto;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;--T:.62s;transition:opacity .25s}
+.cat{position:absolute;left:0;top:0;width:84px;height:66px;pointer-events:auto;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;--T:.62s;transition:opacity .25s}
 .cat.run{--T:.34s}
 .cat svg{width:100%;height:100%;overflow:visible;display:block}
 .cat.left svg{transform:scaleX(-1)}

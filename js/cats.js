@@ -17,7 +17,7 @@ const VARIANTS = [
 ];
 // Every visible UI element can be played with; larger blocks (whole cards) are fair game too.
 const TARGETS = '.card,.hero,.group,.tile,.entry,.chip,.btn,.ib,.stat,.rcard,.day,.rowbtn,.search,.skincard,.month,.sec-h h2,.legend,.cal-nav h2,.signbox,.refl,.foot';
-const W = 110, H = 86, FEET = 82, REACH = { x: 42, y: -20 };
+const W = 84, H = 66, FEET = 63, REACH = { x: 32, y: -15 };
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -105,7 +105,7 @@ const Sound = {
   },
   load() {
     if (this.loading || !this.ctx) return this.loading;
-    const files = { meow1: 'sounds/meow1.m4a', meow2: 'sounds/meow2.m4a', mew: 'sounds/mew5.m4a', purr: 'sounds/purr.wav' };
+    const files = { meow1: 'sounds/meow1.wav', meow2: 'sounds/meow2.wav', purr: 'sounds/purr.wav' };
     this.loading = Promise.all(Object.entries(files).map(async ([k, u]) => { try { const ab = await (await fetch(u)).arrayBuffer(); this.bufs[k] = await new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej)); } catch (e) { console.warn('cat sound', k, e); } }));
     return this.loading;
   },
@@ -114,7 +114,10 @@ const Sound = {
     const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = vol;
     s.connect(g).connect(this.master); s.start();
   },
-  meow(pitch, kind = 'any') { this.play(kind === 'any' ? pick(['meow1', 'meow2', 'mew', 'meow1']) : kind, pitch * rand(.96, 1.04)); },
+  meow(pitch, kind = 'any') {
+    if (kind === 'mew') return this.play('meow2', pitch * .84 * rand(.97, 1.03), .8);   // softer, lower: apologetic
+    this.play(kind === 'any' ? pick(['meow1', 'meow2']) : kind, pitch * rand(.96, 1.04));
+  },
   purr() {
     const c = this.ensure(), b = this.bufs.purr; if (!c || !b) return () => {};
     const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; s.playbackRate.value = rand(.94, 1.04);
@@ -154,7 +157,7 @@ function candidates(forPush) {
 
 class Cat {
   constructor(v) {
-    this.v = v; this.pitch = rand(.9, 1.16); this.left = false; this.pose = 'sit'; this.face = ''; this.hold = false; this.alive = true; this.away = false; this.born = Date.now();
+    this.v = v; this.tok = 0; this.mode = null; this.pitch = rand(.9, 1.16); this.left = false; this.pose = 'sit'; this.face = ''; this.hold = false; this.alive = true; this.away = false; this.born = Date.now();
     this.el = document.createElement('div'); this.el.innerHTML = catSVG(v); layer.append(this.el);
     this.enterFromEdge(); this.setPose('walk'); this.bind(); this.loop();
   }
@@ -166,9 +169,14 @@ class Cat {
     const sit = ['sit', 'groom', 'bat', 'sorry'].includes(this.pose) || this.face === 'happy';
     this.el.className = `cat ${sit ? 'is-sit' : 'is-stand'} ${this.pose}${this.face ? ' f-' + this.face : ''}${this.pose === 'groom' ? ' f-lick' : ''}${this.left ? ' left' : ''}`;
   }
-  async waitFree() { while (this.alive && (this.hold || busy())) await sleep(200); }
-  async moveTo(tx, ty, { run = false, jumpOK = true } = {}) {
-    if (!this.alive) return;
+  async waitFree() { while (this.alive && (this.hold || this.mode || busy())) await sleep(200); }
+  interrupt() { this.tok++; }
+  async walkIn() {           // always comes back fully into view, from a screen edge
+    const b = bounds(); this.enterFromEdge(); this.el.style.opacity = '';
+    await this.moveTo(this.left ? b.x1 - rand(10, 120) : b.x0 + rand(10, 120), this.y, { jumpOK: false, force: true });
+  }
+  async moveTo(tx, ty, { run = false, jumpOK = true, force = false } = {}) {
+    if (!this.alive) return; const tk = this.tok;
     const dx = tx - this.x, dy = ty - this.y, dist = Math.hypot(dx, dy); if (dist < 2) return;
     if (Math.abs(dx) > 2) this.left = dx < 0;
     const jump = jumpOK && Math.abs(dy) > 40;
@@ -177,14 +185,15 @@ class Cat {
     let t = 0, last = performance.now();
     await new Promise(res => {
       const step = now => {
-        if (!this.alive) return res();
-        const dt = Math.min(50, now - last); last = now; if (!(this.hold || busy())) t += dt;
+        if (!this.alive || tk !== this.tok) return res();
+        const dt = Math.min(50, now - last); last = now; if (force || !(this.hold || busy())) t += dt;
         const p = Math.min(1, t / dur);
         this.x = sx + dx * p; this.y = sy + dy * p - (jump ? arc * 4 * p * (1 - p) : 0); this.draw();
         if (p < 1) requestAnimationFrame(step); else res();
       };
       requestAnimationFrame(step);
     });
+    if (tk !== this.tok) return;
     if (jump) { this.setPose('crouch'); await sleep(120); }
     this.setPose('sit');
   }
@@ -203,7 +212,7 @@ class Cat {
   /* ---- interaction: tap = runs off, stroke = purr; sorry cat: tap or stroke = magical smoke ---- */
   bind() {
     let down = null, moved = 0, lx = 0, ly = 0, hover = 0, stop = null, hv;
-    const startPet = () => { if (this.face === 'happy' || this.away) return; this.hold = true; this.setFace('happy'); this.hearts(2); if (Sound.on) stop = Sound.purr(); };
+    const startPet = () => { if (this.face === 'happy' || this.mode) return; this.hold = true; this.setFace('happy'); this.hearts(2); if (Sound.on) stop = Sound.purr(); };
     const endPet = () => { if (stop) { stop(); stop = null; } setTimeout(() => { if (this.face === 'happy') this.setFace(''); this.hold = false; }, 450); };
     this.el.addEventListener('pointerdown', e => { e.stopPropagation(); Sound.ensure(); down = true; moved = 0; lx = e.clientX; ly = e.clientY; this.el.setPointerCapture(e.pointerId); });
     this.el.addEventListener('pointermove', e => {
@@ -211,19 +220,23 @@ class Cat {
       if (down) { moved += d; if (moved > 22) { if (this.sorry) return this.forgive(); startPet(); if (Math.random() < .06) this.hearts(1); } }
       else if (e.pointerType === 'mouse') { hover += d; if (hover > 150) { hover = 0; if (this.sorry) return this.forgive(); startPet(); clearTimeout(hv); hv = setTimeout(endPet, 650); } }
     });
-    const up = () => { if (!down) return; down = null; if (this.sorry) return this.forgive(); if (moved <= 22) this.flee(); else endPet(); };
+    const up = () => { if (!down) return; down = null; if (this.sorry) return this.forgive(); if (this.mode) return; if (moved <= 22) { endPet(); this.flee(); } else endPet(); };
     this.el.addEventListener('pointerup', up); this.el.addEventListener('pointercancel', up);
   }
   async flee() {
-    if (this.away || this.sorry) return;
-    this.away = true; this.hold = false; this._abort = true;
+    if (this.mode || this.sorry) return;
+    this.interrupt(); this.mode = 'away'; this.hold = false;
+    if (knocked?.cat === this && !this.sorry) { knocked.el.getAnimations().forEach(x => x.cancel()); knocked.el.style.visibility = ''; knocked = null; }
     if (Sound.on) Sound.meow(this.pitch * 1.25, 'meow2');
     this.setFace(''); this.setPose('startle');
-    const y0 = this.y; for (let i = 0; i <= 8; i++) { this.y = y0 - 18 * Math.sin(Math.PI * i / 8); this.draw(); await sleep(22); } this.y = y0; this.draw();
+    const y0 = this.y; for (let i = 0; i <= 8; i++) { this.y = y0 - 14 * Math.sin(Math.PI * i / 8); this.draw(); await sleep(22); } this.y = y0; this.draw();
     const goLeft = this.x < innerWidth / 2; this.left = goLeft;
-    await this.moveTo(goLeft ? -W : innerWidth + W, this.y, { run: true, jumpOK: false });
-    this.el.style.opacity = '0'; await sleep(rand(20000, 45000)); if (!this.alive) return;
-    this.el.style.opacity = ''; this.enterFromEdge(); this.away = false; this._abort = false;
+    await this.moveTo(goLeft ? -W : innerWidth + W, this.y, { run: true, jumpOK: false, force: true });
+    this.el.style.opacity = '0';
+    await sleep(rand(8000, 16000)); if (!this.alive) return;   // hides for a little while…
+    while (busy() && this.alive) await sleep(400);
+    await this.walkIn(); this.say(pick(hooks.t('catMeows').split('|')), 'meow1');   // …then strolls back in
+    this.mode = null;
   }
   /* ---- precise contact: the forepaw lands on the element's edge ---- */
   placeFor(el) {
@@ -237,12 +250,13 @@ class Cat {
   }
   pawTap(c) { const p = document.createElement('div'); p.className = 'pawtap'; p.style.left = c.x + 'px'; p.style.top = c.y + 'px'; layer.append(p); setTimeout(() => p.remove(), 480); }
   async play() {
+    const tk = this.tok;
     const el = pick(candidates(false)); if (!el) return this.wander();
-    const pl = this.placeFor(el); await this.moveTo(pl.x, pl.y); if (this._abort) return;
-    this.left = pl.faceLeft; this.setPose('crouch'); await sleep(rand(450, 900)); await this.waitFree(); if (!el.isConnected || this._abort) return;
+    const pl = this.placeFor(el); await this.moveTo(pl.x, pl.y); if ((tk !== this.tok)) return;
+    this.left = pl.faceLeft; this.setPose('crouch'); await sleep(rand(450, 900)); await this.waitFree(); if (!el.isConnected || (tk !== this.tok)) return;
     this.setPose('bat'); const dir = pl.faceLeft ? -1 : 1;
     for (let i = 0; i < 3; i++) {
-      await sleep(190); this.pawTap(this.placeFor(el).contact);
+      await sleep(190); if (tk !== this.tok) return; this.pawTap(this.placeFor(el).contact);
       el.animate([{ transform: 'none' }, { transform: `translateX(${dir * 6}px) rotate(${dir * 1.6}deg)` }, { transform: `translateX(${dir * -2}px) rotate(${dir * -.6}deg)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.3,.7,.4,1.4)' });
       const ic = el.querySelector('.ic'); if (ic) hooks.playIcon(ic); await sleep(370);
     }
@@ -250,23 +264,25 @@ class Cat {
     this.setPose('sit'); await sleep(rand(700, 1600));
   }
   async scratch() {
+    const tk = this.tok;
     const el = Math.random() < .75 ? pick(candidates(false)) : null; let mark;
     if (el) { const pl = this.placeFor(el); await this.moveTo(pl.x, pl.y); this.left = pl.faceLeft; mark = { x: pl.contact.x, y: pl.contact.y - 24 }; }
     else { const b = bounds(); await this.moveTo(rand(b.x0, b.x1), rand(b.y0 + 40, b.y1)); mark = { x: this.x + (this.left ? -30 : 30), y: this.y - 48 }; }
-    if (this._abort) return; await this.waitFree(); this.setPose('scratch'); if (Sound.on) Sound.scratch();
+    if ((tk !== this.tok)) return; await this.waitFree(); if (tk !== this.tok) return; this.setPose('scratch'); if (Sound.on) Sound.scratch();
     await sleep(850); scratchMark(mark.x, mark.y, this.left); await sleep(450); this.setPose('sit'); await sleep(rand(500, 1200));
   }
-  async wander() { const b = bounds(); await this.moveTo(rand(b.x0, b.x1), rand(b.y0 + 30, b.y1)); if (this._abort) return; this.setPose(pick(['sit', 'sit', 'groom'])); await sleep(rand(1400, 3200)); }
+  async wander() {const tk = this.tok;  const b = bounds(); await this.moveTo(rand(b.x0, b.x1), rand(b.y0 + 30, b.y1)); if ((tk !== this.tok)) return; this.setPose(pick(['sit', 'sit', 'groom'])); await sleep(rand(1400, 3200)); }
   /* ---- push it off the screen, then own up to it ---- */
   async push() {
+    const tk = this.tok;
     const el = pick(candidates(true)); if (!el || knocked) return this.play();
     knocked = { el, cat: this };
     const pl = this.placeFor(el); await this.moveTo(pl.x, pl.y); await this.waitFree();
-    if (this._abort || !el.isConnected) { if (knocked?.cat === this) knocked = null; return; }
+    if ((tk !== this.tok) || !el.isConnected) { if (knocked?.cat === this) knocked = null; return; }
     this.left = pl.faceLeft; this.setPose('push'); const dir = pl.faceLeft ? -1 : 1;
     this.pawTap(pl.contact);
     await el.animate([{ transform: 'none' }, { transform: `translateX(${dir * 5}px)` }, { transform: `translateX(${dir * 3}px)` }, { transform: `translateX(${dir * 11}px) rotate(${dir}deg)` }, { transform: `translateX(${dir * 9}px) rotate(${dir}deg)` }, { transform: `translateX(${dir * 18}px) rotate(${dir * 2.5}deg)` }], { duration: 900, easing: 'ease-in-out', fill: 'forwards' }).finished.catch(() => {});
-    if (this._abort) { el.getAnimations().forEach(a => a.cancel()); knocked = null; return; }
+    if ((tk !== this.tok)) { el.getAnimations().forEach(a => a.cancel()); knocked = null; return; }
     const vr = el.getBoundingClientRect(), cs = getComputedStyle(el), clone = el.cloneNode(true);
     el.getAnimations().forEach(a => a.cancel());
     clone.classList.add('fall-clone');
@@ -284,15 +300,16 @@ class Cat {
     const r = docRect(el), b = bounds();
     const ty = r.height > 70 ? r.cy + 38 : r.bottom;
     await this.moveTo(Math.max(b.x0, Math.min(b.x1, r.cx)), Math.max(b.y0, Math.min(document.documentElement.scrollHeight - 8, ty)));
+    if (tk !== this.tok) return;   // shooed away mid-jump: the element was already put back
     this.sorry = true; this.setPose('sorry'); this.setFace('sorry');
     await sleep(450); this.say(hooks.t('catSorry'), 'mew');
     this._sorryNag = setInterval(() => { if (this.sorry && !busy() && Math.random() < .5) this.say(hooks.t('catSorry'), 'mew'); }, 14000);
     await new Promise(res => { this._resume = res; });
   }
   async forgive() {
-    if (!this.sorry || this.forgiving) return; this.forgiving = true; clearInterval(this._sorryNag);
+    if (!this.sorry || this.mode === 'forgive') return; this.mode = 'forgive'; clearInterval(this._sorryNag);
     const k = knocked, el = k?.cat === this ? k.el : null;
-    const r = el && el.isConnected ? docRect(el) : { left: this.x - 50, top: this.y - 80, width: 100, height: 80 };
+    const r = el && el.isConnected ? docRect(el) : { left: this.x - 40, top: this.y - 64, width: 80, height: 64 };
     if (Sound.on) Sound.poof();
     smoke(r);
     await sleep(560);                       // smoke now fully covers the spot
@@ -300,18 +317,18 @@ class Cat {
     if (el) el.style.visibility = '';       // the element is back, still hidden by the smoke
     if (knocked === k) knocked = null;
     await sleep(1500);                      // the smoke clears and unveils the element
-    this.sorry = false; this.forgiving = false; this.setFace(''); this.setPose('sit');
-    await sleep(rand(6000, 12000)); if (!this.alive) return;
-    this.enterFromEdge(); this.el.style.opacity = ''; this._resume?.();
+    this.sorry = false; this.setFace(''); this.setPose('sit');
+    await sleep(rand(4000, 8000)); if (!this.alive) return;
+    while (busy() && this.alive) await sleep(400);
+    await this.walkIn(); this.say(pick(hooks.t('catMeows').split('|')), 'meow1');   // the same cat comes back
+    this.mode = null; this._resume?.();
   }
   async loop() {
-    const b0 = bounds(); await this.moveTo(this.left ? b0.x1 - rand(20, 140) : b0.x0 + rand(20, 140), this.y);
-    this.say(pick(hooks.t('catMeows').split('|')));
+    this.mode = 'enter'; await this.walkIn(); this.mode = null; this.say(pick(hooks.t('catMeows').split('|')));
     while (this.alive) {
-      await this.waitFree(); while (this.away && this.alive) await sleep(500); if (!this.alive) break;
-      this._abort = false;
+      await this.waitFree(); if (!this.alive) break;
       const b = bounds();
-      if (this.y < b.y0 - 60 || this.y > b.y1 + 60) { this.enterFromEdge(); await this.moveTo(this.left ? b.x1 - 60 : b.x0 + 60, this.y); }
+      if (this.y < b.y0 - 60 || this.y > b.y1 + 60 || this.x < b.x0 - 8 || this.x > b.x1 + 8) { this.mode = 'enter'; await this.walkIn(); this.mode = null; }
       const r = Math.random(), veteran = Date.now() - this.born > 20000, nx = this._next; this._next = null;
       try {
         if (nx && typeof this[nx] === 'function') await this[nx]();
