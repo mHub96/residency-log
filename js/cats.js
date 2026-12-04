@@ -16,7 +16,7 @@ const VARIANTS = [
   { body: '#c9b8a6', dark: '#8f7a66', light: '#f3ebe2', iris: '#c9a227', pat: 'tabby' }
 ];
 // Every visible UI element can be played with; larger blocks (whole cards) are fair game too.
-const TARGETS = '.card,.hero,.group,.tile,.entry,.chip,.btn,.ib,.stat,.rcard,.day,.rowbtn,.search,.skincard,.month,.sec-h h2,.tab,.brand,.legend,.cal-nav h2,.signbox,.refl,.foot';
+const TARGETS = '.card,.hero,.group,.tile,.entry,.chip,.btn,.ib,.stat,.rcard,.day,.rowbtn,.search,.skincard,.month,.sec-h h2,.legend,.cal-nav h2,.signbox,.refl,.foot';
 const W = 110, H = 86, FEET = 82, REACH = { x: 42, y: -20 };
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -137,14 +137,14 @@ const Sound = {
 };
 
 /* ---------------- engine ---------------- */
-let layer = null, cats = [], hooks = { t: k => k, playIcon: () => {} }, knocked = null, marks = [], maxCats = 0, joinTimer = null, enabled = false;
+let fx = null, layer = null, cats = [], hooks = { t: k => k, playIcon: () => {} }, knocked = null, marks = [], maxCats = 0, joinTimer = null, enabled = false;
 const busy = () => document.hidden || !!document.querySelector('.sheet.on, .dlg') || !document.querySelector('#viewer')?.classList.contains('hide');
 const tabTop = () => document.querySelector('.tabbar')?.getBoundingClientRect().top ?? innerHeight;
 const bounds = () => ({ x0: W / 2 + 4, x1: innerWidth - W / 2 - 4, y0: scrollY + 120, y1: scrollY + Math.min(innerHeight, tabTop()) - 6 });
 const docRect = el => { const r = el.getBoundingClientRect(); return { left: r.left + scrollX, top: r.top + scrollY, right: r.right + scrollX, bottom: r.bottom + scrollY, width: r.width, height: r.height, cx: r.left + scrollX + r.width / 2, cy: r.top + scrollY + r.height / 2 }; };
 function candidates(forPush) {
   return [...document.querySelectorAll(TARGETS)].filter(el => {
-    if (el.closest('.sheet,.cat,.fall-clone,.viewer,.dlg,.cats') || el.style.visibility === 'hidden' || (knocked && (knocked.el === el || knocked.el.contains(el) || el.contains(knocked.el)))) return false;
+    if (el.closest('.sheet,.cat,.fall-clone,.viewer,.dlg,.cats,.cat-fx,.top,.tabbar') || el.style.visibility === 'hidden' || (knocked && (knocked.el === el || knocked.el.contains(el) || el.contains(knocked.el)))) return false;
     const r = el.getBoundingClientRect();
     if (r.width < 24 || r.height < 16 || r.bottom <= 60 || r.top >= innerHeight || r.right < 0 || r.left > innerWidth) return false;
     if (forPush && r.top < 0) return false;
@@ -271,7 +271,7 @@ class Cat {
     el.getAnimations().forEach(a => a.cancel());
     clone.classList.add('fall-clone');
     Object.assign(clone.style, { left: vr.left + 'px', top: vr.top + 'px', width: vr.width + 'px', height: vr.height + 'px', color: cs.color, backgroundColor: cs.backgroundColor, backgroundImage: cs.backgroundImage, borderRadius: cs.borderRadius, boxShadow: cs.boxShadow, border: cs.border, font: cs.font, padding: cs.padding, display: cs.display === 'inline' ? 'inline-block' : cs.display, transformOrigin: dir > 0 ? '100% 100%' : '0 100%' });
-    document.body.append(clone); el.style.visibility = 'hidden';
+    fx.append(clone); el.style.visibility = 'hidden';
     const fall = innerHeight - vr.top + 220;
     clone.animate([
       { transform: 'translate(0,0) rotate(0)' },
@@ -283,7 +283,7 @@ class Cat {
     await sleep(420); if (Sound.on) Sound.meow(this.pitch * 1.18, 'meow2');
     const r = docRect(el), b = bounds();
     const ty = r.height > 70 ? r.cy + 38 : r.bottom;
-    await this.moveTo(Math.max(b.x0, Math.min(b.x1, r.cx)), Math.max(b.y0, Math.min(b.y1 + 200, ty)));
+    await this.moveTo(Math.max(b.x0, Math.min(b.x1, r.cx)), Math.max(b.y0, Math.min(document.documentElement.scrollHeight - 8, ty)));
     this.sorry = true; this.setPose('sorry'); this.setFace('sorry');
     await sleep(450); this.say(hooks.t('catSorry'), 'mew');
     this._sorryNag = setInterval(() => { if (this.sorry && !busy() && Math.random() < .5) this.say(hooks.t('catSorry'), 'mew'); }, 14000);
@@ -364,9 +364,10 @@ export const Cats = {
       enabled = false; clearTimeout(joinTimer);
       if (knocked?.el) knocked.el.style.visibility = ''; knocked = null;
       cats.forEach(c => c.remove()); cats = []; marks.forEach(m => m.remove()); marks = [];
-      document.querySelectorAll('.fall-clone').forEach(c => c.remove()); layer?.remove(); layer = null; return;
+      document.querySelectorAll('.fall-clone').forEach(c => c.remove()); layer?.remove(); layer = null; fx?.remove(); fx = null; return;
     }
     if (!layer) { layer = document.createElement('div'); layer.className = 'cats'; document.body.append(layer); }
+    if (!fx) { fx = document.createElement('div'); fx.className = 'cat-fx'; document.body.append(fx); }
     enabled = true;
     while (cats.length > maxCats) { const c = cats.pop(); if (knocked?.cat === c) { knocked.el.style.visibility = ''; knocked = null; } c.remove(); }
     if (!cats.length) addCat(); else scheduleJoin();   // the first cat arrives now, the rest join over time

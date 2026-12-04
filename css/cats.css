@@ -2,7 +2,12 @@
    Two drawn poses share one SVG: .stand (side view; walk, run, crouch, jump, push, scratch, startle)
    and .sit (3/4 view; sit, groom, bat, sorry, happy). Legs are jointed (hip/knee, shoulder/elbow),
    the tail is three chained segments, and the walk is a lateral-sequence gait (4 legs, ¼ cycle apart). */
-.cats{position:absolute;left:0;top:0;width:100%;height:0;z-index:36;pointer-events:none}
+/* The cat layer covers exactly the page and clips everything inside it, so cats walking in from
+   or out past the edges can never widen/lengthen the page (which made phones zoom out and the
+   fixed bars resize). It scrolls natively with the page, so cats stay glued to content without lag. */
+.cats{position:absolute;inset:0;overflow:hidden;contain:layout paint;z-index:36;pointer-events:none}
+/* falling elements live in their own fixed, clipped overlay */
+.cat-fx{position:fixed;inset:0;overflow:hidden;contain:strict;z-index:37;pointer-events:none}
 .cat{position:absolute;left:0;top:0;width:110px;height:86px;pointer-events:auto;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;--T:.62s;transition:opacity .25s}
 .cat.run{--T:.34s}
 .cat svg{width:100%;height:100%;overflow:visible;display:block}
@@ -108,7 +113,7 @@
 @keyframes cPurr{to{transform:translateX(.5px)}}
 
 /* knocked element falling */
-.fall-clone{position:fixed;z-index:37;margin:0!important;pointer-events:none;box-sizing:border-box}
+.fall-clone{position:absolute;margin:0!important;pointer-events:none;box-sizing:border-box;will-change:transform}
 
 /* effects */
 .meow{position:absolute;z-index:38;pointer-events:none;padding:6px 11px;border-radius:14px;background:#fff;color:#222;font:700 13px/1 var(--f-body);box-shadow:0 6px 16px -6px rgba(0,0,0,.35);white-space:nowrap;animation:meowPop 1.7s cubic-bezier(.3,.7,.4,1.4) forwards}
