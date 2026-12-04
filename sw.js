@@ -1,5 +1,5 @@
 // Residency Log service worker — offline app shell + cached PDF libraries
-const CACHE = 'rlog-main-2';
+const CACHE = 'rlog-main-3';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
   './css/skins.css', './css/base.css', './css/motion.css', './js/app.js', './js/icons.js', './js/i18n.js', './js/db.js', './js/pdf.js'];
 const LIBS = [

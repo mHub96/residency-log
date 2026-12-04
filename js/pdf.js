@@ -104,7 +104,7 @@ export async function buildPDF(o, ctx) {
   for (const a of o.items) if (a.signoff?.img) sigDims.set(a.id, await imgSize(a.signoff.img));
   const LH = 8.5 * 0.3528 * 1.15;
   const textFor = a => { // measured with the cell font so the row is always tall enough
-    const parts = [a.title, a.description]; if (o.reflections && a.reflection) parts.push('Reflection: ' + a.reflection);
+    const parts = [a.title, a.description]; if (o.reflections && a.reflection) parts.push(/[\u0600-\u06FF]/.test(a.reflection) ? 'Reflection:\n' + a.reflection : 'Reflection: ' + a.reflection);
     return parts.filter(Boolean).join('\n') || '—';
   };
   doc.autoTable({ startY: y, margin: { left: M, right: M, top: 30, bottom: 22 },
@@ -128,10 +128,11 @@ export async function buildPDF(o, ctx) {
       if (d.column.index === 3) {
         let ty = d.cell.y + d.cell.padding('top') + LH * .8;
         doc.setFontSize(8.5); doc.setTextColor(...INK);
-        if (a.title) { doc.setFont(SANS, 'bold'); const l = doc.splitTextToSize(a.title, w); doc.text(l, tx, ty); ty += l.length * LH; }
-        doc.setFont(SANS, 'normal');
-        if (a.description) { doc.setTextColor(60,66,72); const l = doc.splitTextToSize(a.description, w); doc.text(l, tx, ty); ty += l.length * LH; }
-        if (o.reflections && a.reflection) { ty += 1; doc.setFont(SANS, 'italic'); doc.setTextColor(...BRASS); const l = doc.splitTextToSize('Reflection: ' + a.reflection, w); doc.text(l, tx, ty); }
+        if (a.title) { doc.setFont(SANS, 'bold'); const l = doc.splitTextToSize(a.title, w); if (/[\u0600-\u06FF]/.test(a.title)) doc.text(l, tx + w, ty, { align: 'right' }); else doc.text(l, tx, ty); ty += l.length * LH; }
+        const AR = /[\u0600-\u06FF]/;
+        const para = (str, color, style) => { doc.setFont(SANS, style); doc.setTextColor(...color); const l = doc.splitTextToSize(str, w); if (AR.test(str)) doc.text(l, tx + w, ty, { align: 'right' }); else doc.text(l, tx, ty); ty += l.length * LH; };
+        if (a.description) para(a.description, [60,66,72], 'normal');
+        if (o.reflections && a.reflection) { ty += 1; if (AR.test(a.reflection)) { para('Reflection:', BRASS, 'italic'); para(a.reflection, BRASS, 'italic'); } else para('Reflection: ' + a.reflection, BRASS, 'italic'); }
         if (!a.title && !a.description && !(o.reflections && a.reflection)) { doc.setTextColor(...MUTE); doc.text('—', tx, ty); }
       }
       if (d.column.index === 5 && a.signoff?.img) {
