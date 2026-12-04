@@ -28,3 +28,8 @@ Data
 - **Playful cats** (4 Dec 2026): optional cats in More → Fun — drawn poses with jointed legs, real recorded CC0 cat sounds (sounds/CREDITS.md), cats join over time, tap to shoo, stroke to purr, any element (even whole cards) can be knocked off; tap the guilty cat for magical smoke that restores it.
 - **Design 2** (4 Dec 2026, current): three switchable skins (Clinical Ledger, Midnight Glass, Swiss Clinical), English/Arabic, targets & progress rings, reflections, supervisor signatures, calendar heat-map, animated interactions.
 - **Design 1** (3 Dec 2026): branch `design-1`, and a frozen live copy at https://mhub96.github.io/residency-log/v1/
+
+## Releasing an update
+Bump the version in **two places** — `VERSION` in `sw.js` and `APP_VERSION` in `js/app.js` — then push.
+Open copies of the app detect the new version (on launch, when brought back to the foreground, and every 20 minutes),
+show a "A new version of the app is ready — Refresh" banner, and More → About has **Check for updates / Update now**.

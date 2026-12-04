@@ -4,6 +4,7 @@ import { t, setLang, getLang, locale, STR } from './i18n.js';
 import * as db from './db.js';
 import { buildPDF } from './pdf.js';
 import { Cats } from './cats.js';
+const APP_VERSION = '2.4.0';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -723,6 +724,7 @@ function renderMore() {
     </div></section>
     <section class="sec"><div class="sec-h"><h2>${t('aboutT')}</h2></div><div class="group">
       <div class="rowbtn" style="cursor:default"><span class="ii">${icon('shield')}</span><span class="tt"><span style="font-size:13.5px;color:var(--ink)">${esc(t('privacy'))}</span></span></div>
+      <button class="rowbtn" id="mUpd"><span class="ii"${UPD.waiting ? ' style="background:var(--accent);color:var(--accent-ink)"' : ''}>${icon('install')}</span><span class="tt"><b>${UPD.waiting ? t('updNow') : t('updCheck')}</b><span>${esc(t('appVersion', { v: APP_VERSION }))}${UPD.waiting ? ' · ' + esc(t('updAvail')) : ''}</span></span>${chev}</button>
       <a class="rowbtn" href="v1/" style="color:inherit;text-decoration:none"><span class="ii">${icon('log')}</span><span class="tt"><b>${t('design1')}</b></span>${chev}</a>
       <button class="rowbtn danger" id="mWipe"><span class="ii">${icon('trash')}</span><span class="tt"><b>${t('erase')}</b></span></button>
     </div></section>
@@ -736,6 +738,7 @@ function renderMore() {
   $('#swCats').onclick = () => { S.cats = !S.cats; applyCats(); renderMore(); if (S.cats && S.catSound) Cats.sample(); };
   $('#swSound')?.addEventListener('click', () => { S.catSound = !S.catSound; applyCats(); $('#swSound').setAttribute('aria-checked', S.catSound); if (S.catSound) Cats.sample(); });
   $('#catN')?.addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; S.catCount = +b.dataset.n; $$('#catN button').forEach(x => x.setAttribute('aria-pressed', x === b)); applyCats(); });
+  $('#mUpd').onclick = e => checkForUpdates(e.currentTarget);
   $('#mReport').onclick = exportSheet; $('#mOut').onclick = exportBackup; $('#mIn').onclick = importBackup; $('#mWipe').onclick = wipe;
   $('#mInstall')?.addEventListener('click', async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; renderMore(); });
   (async () => { try { const e = await navigator.storage?.estimate?.(), ps = await navigator.storage?.persisted?.(); $('#stInfo').textContent = t('storageInfo', { a: S.acts.length, b: S.files.size, c: e ? kb(e.usage || 0) : '?' }) + (ps ? t('persisted') : ''); } catch { $('#stInfo').textContent = t('storageInfo', { a: S.acts.length, b: S.files.size, c: '?' }); } })();
@@ -864,6 +867,53 @@ async function wipe() {
   urlCache.clear(); session.clear(); await load(); renderAll(); go('log'); profileSheet(true);
 }
 
+
+/* ================= app updates ================= */
+const UPD = { reg: null, waiting: null, reloading: false };
+function offerUpdate(w) {
+  UPD.waiting = w; if (S.view === 'more') renderMore();
+  if ($('#updBar')) return;
+  const bar = document.createElement('div'); bar.id = 'updBar'; bar.className = 'updbar'; bar.setAttribute('role', 'status');
+  bar.innerHTML = `${icon('install', 'draw-in')}<span>${esc(t('updReady'))}</span><button class="btn primary" id="updGo">${esc(t('updRefresh'))}</button><button class="ib" id="updX" aria-label="${esc(t('updLater'))}">${icon('x')}</button>`;
+  document.body.append(bar); requestAnimationFrame(() => bar.classList.add('on'));
+  $('#updGo').onclick = applyUpdate;
+  $('#updX').onclick = () => { bar.classList.remove('on'); setTimeout(() => bar.remove(), 400); };
+}
+function applyUpdate() {
+  const b = $('#updGo'); if (b) b.disabled = true;
+  if (UPD.waiting) UPD.waiting.postMessage('SKIP_WAITING'); else location.reload();
+  setTimeout(() => location.reload(), 4000);   // fallback if the new worker takes too long
+}
+function watchWorker(w) {
+  if (!w) return;
+  const ready = () => { if (w.state === 'installed') { if (navigator.serviceWorker.controller) offerUpdate(w); else w.postMessage('SKIP_WAITING'); } };
+  ready(); w.addEventListener('statechange', ready);
+}
+async function setupUpdates() {
+  if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
+  try {
+    UPD.reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+    if (UPD.reg.waiting) watchWorker(UPD.reg.waiting);
+    UPD.reg.addEventListener('updatefound', () => watchWorker(UPD.reg.installing));
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (UPD.reloading) return; UPD.reloading = true; location.reload(); });
+    const check = () => UPD.reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    setInterval(check, 20 * 60 * 1000);
+  } catch {}
+}
+async function checkForUpdates(btn) {
+  if (UPD.waiting) return applyUpdate();
+  if (!UPD.reg) { location.reload(); return; }
+  btn?.setAttribute('disabled', ''); toast(t('updChecking'), 'install');
+  try {
+    await UPD.reg.update();
+    const w = UPD.reg.installing || UPD.reg.waiting;
+    if (w) { await new Promise(res => { const f = () => (w.state === 'installed' || w.state === 'redundant' || w.state === 'activated') && res(); f(); w.addEventListener('statechange', f); setTimeout(res, 15000); }); if (UPD.reg.waiting) { offerUpdate(UPD.reg.waiting); toast(t('updAvail'), 'install'); } else toast(t('updLatest')); }
+    else toast(t('updLatest'));
+  } catch { toast(t('updOffline'), 'info'); }
+  btn?.removeAttribute('disabled');
+}
+
 /* ================= render all + boot ================= */
 function renderAll() { renderTop(); renderLog(); renderCal(); renderProg(); renderMore(); markTabs(); }
 (async () => {
@@ -879,5 +929,5 @@ function renderAll() { renderTop(); renderLog(); renderCal(); renderProg(); rend
   Cats.init({ t, playIcon }); if (S.cats) setTimeout(() => Cats.set({ on: true, sound: S.catSound, count: S.catCount }), 1200);
   if (!S.profile?.training_center) setTimeout(() => profileSheet(true), 350);
   try { if (navigator.storage?.persist && !(await navigator.storage.persisted())) navigator.storage.persist(); } catch {}
-  try { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {}); } catch {}
+  setupUpdates();
 })();

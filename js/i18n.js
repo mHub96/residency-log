@@ -75,6 +75,7 @@ export const STR = {
     noneInPeriod: 'No activities in this period', fromBeforeTo: '“From” must be before “To”', downloaded: 'Report downloaded', readyShare: 'Report ready to share',
     pdfEngine: 'Could not load the PDF engine. Connect to the internet once, then try again.', pdfFail: 'Could not create the PDF',
     storageBlocked: 'This browser blocked on-device storage, so entries cannot be saved here. Open the app in Chrome or Safari, or install it to your home screen.',
+    updReady: 'A new version of the app is ready', updRefresh: 'Refresh', updLater: 'Later', updCheck: 'Check for updates', updNow: 'Update now', updChecking: 'Checking for updates…', updLatest: 'You have the latest version', updOffline: 'Could not check — you seem to be offline', appVersion: 'Version {v}', updAvail: 'Update available',
     storageInfo: '{a} entries · {b} linked files · {c} used', persisted: ' · protected from clean-up'
   },
   ar: {
@@ -143,6 +144,7 @@ export const STR = {
     noneInPeriod: 'لا توجد نشاطات في هذه الفترة', fromBeforeTo: 'يجب أن يكون «من» قبل «إلى»', downloaded: 'تم تنزيل التقرير', readyShare: 'التقرير جاهز للمشاركة',
     pdfEngine: 'تعذّر تحميل محرّك PDF. اتصل بالإنترنت مرة واحدة ثم حاول مجدداً.', pdfFail: 'تعذّر إنشاء ملف PDF',
     storageBlocked: 'منع هذا المتصفح التخزين على الجهاز، لذا لا يمكن حفظ الإدخالات هنا. افتح التطبيق في Chrome أو Safari، أو ثبّته على الشاشة الرئيسية.',
+    updReady: 'يتوفر إصدار جديد من التطبيق', updRefresh: 'تحديث', updLater: 'لاحقاً', updCheck: 'التحقق من التحديثات', updNow: 'حدّث الآن', updChecking: 'جارٍ التحقق من التحديثات…', updLatest: 'لديك أحدث إصدار', updOffline: 'تعذّر التحقق — يبدو أنك غير متصل', appVersion: 'الإصدار {v}', updAvail: 'يتوفر تحديث',
     storageInfo: '{a} إدخال · {b} ملف مرتبط · {c} مستخدمة', persisted: ' · محمي من التنظيف التلقائي'
   }
 };
