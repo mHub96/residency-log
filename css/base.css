@@ -376,3 +376,6 @@ body.gated > :not(.gate):not(script):not(#toast):not(.dlg){display:none!importan
 .nlist .when{display:block;color:var(--mute);font-size:11.5px;margin-top:2px}
 #toast.tappable{cursor:pointer}
 #topAct{display:flex;align-items:center;gap:4px;margin-inline-start:auto}
+.updbar .spin{width:16px;height:16px;border-radius:50%;border:2.5px solid currentColor;border-inline-end-color:transparent;display:inline-block;animation:spinR .7s linear infinite;flex:none}
+@keyframes spinR{to{transform:rotate(360deg)}}
+.updbar #reqTxt{flex:1;min-width:0}

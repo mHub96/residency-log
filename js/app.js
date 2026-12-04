@@ -5,7 +5,7 @@ import * as db from './db.js';
 import { buildPDF } from './pdf.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.6.4';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.6.5';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1160,12 +1160,43 @@ function onNotify(ns) {
 // someone asked this phone for originals, but the browser needs a tap to re-open the files
 function inboxBar(items) {
   let bar = $('#reqBar');
-  if (!items.length) { bar?.classList.remove('on'); setTimeout(() => bar?.remove(), 500); return; }
+  if (!items.length) { if (bar && !bar.dataset.done) { bar.classList.remove('on'); setTimeout(() => bar?.remove(), 500); } return; }
   if (!bar) { bar = document.createElement('div'); bar.id = 'reqBar'; bar.className = 'updbar'; bar.style.bottom = 'calc(var(--safe-b) + var(--tabh) + 84px)'; bar.setAttribute('role', 'status'); document.body.append(bar); requestAnimationFrame(() => bar.classList.add('on')); }
+  if (bar.dataset.busy) return;
   const who = [...new Set(items.map(i => i.requester).filter(Boolean))].join(', ');
-  bar.innerHTML = `<span>${esc(t('reqWaiting', { n: items.length, x: who }))}</span><button class="btn" id="reqGo">${icon('upload')}${esc(t('send'))}</button><button class="ib" id="reqX" aria-label="${esc(t('later'))}">${icon('x')}</button>`;
-  bar.querySelector('#reqGo').onclick = async () => { bar.querySelector('#reqGo').disabled = true; try { await Sync.serveInbox(true); } catch (e) { toast(e.message, 'info'); } };
+  bar.innerHTML = `<span id="reqTxt">${esc(t('reqWaiting', { n: items.length, x: who }))}</span><button class="btn" id="reqGo">${icon('upload')}${esc(t('send'))}</button><button class="ib" id="reqX" aria-label="${esc(t('later'))}">${icon('x')}</button>`;
+  bar.querySelector('#reqGo').onclick = () => sendRequested(bar);
   bar.querySelector('#reqX').onclick = () => { bar.classList.remove('on'); setTimeout(() => bar.remove(), 500); };
+}
+// "Send": upload each requested original. If this phone has no copy yet (added before originals were kept), pick it once.
+async function sendRequested(bar) {
+  const go = bar.querySelector('#reqGo'), txt = bar.querySelector('#reqTxt');
+  bar.dataset.busy = '1'; Sync.setSending(true); go.disabled = true;
+  const done = ok => {
+    delete bar.dataset.busy; Sync.setSending(false); go.disabled = false;
+    if (!Sync.inboxItems().length) { bar.dataset.done = '1'; txt.textContent = t('reqAllSent'); go.remove(); setTimeout(() => { bar.classList.remove('on'); setTimeout(() => bar.remove(), 500); }, ok ? 1400 : 2400); }
+    else inboxBar(Sync.inboxItems());
+  };
+  try {
+    let sent = 0;
+    for (const q of [...Sync.inboxItems()]) {
+      const rec = S.files.get(q.file_id) || await db.get('files', q.file_id);
+      if (!rec) { await Sync.declineOriginal(q, 'not_on_this_device'); continue; }
+      txt.textContent = t('reqSending', { x: rec.name }); go.innerHTML = `<span class="spin"></span>${esc(t('sending'))}`;
+      let f = await original(rec, true);
+      if (!f) {
+        // the original isn't stored here yet — the person picks it (one per tap, since browsers need a tap to open the picker)
+        const left = Sync.inboxItems().length;
+        if (sent > 0) { txt.textContent = t('reqPickNext', { x: rec.name, n: left }); go.innerHTML = `${icon('image')}${esc(t('choose'))}`; delete bar.dataset.busy; Sync.setSending(false); go.disabled = false; go.onclick = () => sendRequested(bar); return; }
+        txt.textContent = t('reqPick', { x: rec.name });
+        f = await relocate(rec);
+        if (!f) { txt.textContent = t('reqPickNext', { x: rec.name, n: left }); go.innerHTML = `${icon('image')}${esc(t('choose'))}`; delete bar.dataset.busy; Sync.setSending(false); go.disabled = false; return; }
+      }
+      await Sync.sendOriginal(q, f); sent++;
+      txt.textContent = t('reqSentOne', { x: rec.name });
+    }
+    toast(t('reqSentAll'), 'check'); done(true);
+  } catch (e) { toast(e.code === 'too_big' ? t('origTooBig') : e.code === 'offline' ? t('syncOffline') : (e.message || t('origFailed')), 'info'); done(false); }
 }
 
 function offerUpdate(w) {

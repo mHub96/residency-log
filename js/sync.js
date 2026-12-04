@@ -272,6 +272,15 @@ async function pollWaiting() {
 }
 let inbox = [];
 export const inboxItems = () => inbox;
+// send one requested original (the person tapped "Send" and, if needed, picked the file)
+export async function sendOriginal(q, file) {
+  try {
+    await call(`/api/originals/${q.id}/data`, { method: 'PUT', body: file, raw: true, headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || q.name || 'file'), 'X-File-Type': file.type || '' } });
+  } catch (e) { if (e.code === 'too_big') { await call(`/api/originals/${q.id}/fail`, { method: 'POST', body: { error: 'too_big' } }).catch(() => {}); dropInbox(q.id); } throw e; }
+  dropInbox(q.id);
+}
+export async function declineOriginal(q, why = 'unavailable') { await call(`/api/originals/${q.id}/fail`, { method: 'POST', body: { error: why } }).catch(() => {}); dropInbox(q.id); }
+function dropInbox(id) { inbox = inbox.filter(x => x.id !== id); H.onInbox?.(inbox); }
 export async function serveInbox(interactive) {
   if (!isApproved()) return;
   const { requests } = await call('/api/originals/inbox');
@@ -285,8 +294,10 @@ export async function serveInbox(interactive) {
       await call(`/api/originals/${q.id}/data`, { method: 'PUT', body: file, raw: true, headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || f.name), 'X-File-Type': file.type || f.type || '' } });
     } catch (e) { if (e.code === 'too_big') await call(`/api/originals/${q.id}/fail`, { method: 'POST', body: { error: 'too_big' } }).catch(() => {}); else left.push({ ...q, name: f.name }); }
   }
-  inbox = left; H.onInbox?.(inbox);
+  inbox = left; if (!sending) H.onInbox?.(inbox);
 }
+let sending = false;
+export const setSending = v => { sending = v; };
 
 /* ---------------- notifications ---------------- */
 export async function notifications() { return (await call('/api/notifications?since=0')).notifications; }

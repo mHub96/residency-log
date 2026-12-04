@@ -2,7 +2,7 @@
 // Updates: every release bumps VERSION. The browser then installs this worker in the background;
 // it WAITS (no automatic takeover) until the app asks it to activate, so the user is prompted
 // "New version available — Refresh" instead of getting a half-updated page.
-const VERSION = '2.6.4';
+const VERSION = '2.6.5';
 const CACHE = 'rlog-' + VERSION;
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
   './css/skins.css', './css/base.css', './css/motion.css', './css/cats.css',
