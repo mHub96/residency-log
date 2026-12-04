@@ -1,6 +1,7 @@
 // Residency Log service worker — offline app shell + cached PDF libraries
-const CACHE = 'residency-log-v1';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
+const CACHE = 'rlog-main-2';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
+  './css/skins.css', './css/base.css', './css/motion.css', './js/app.js', './js/icons.js', './js/i18n.js', './js/db.js', './js/pdf.js'];
 const LIBS = [
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js'
@@ -17,7 +18,8 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+    // only remove this app's own old caches; Design 1 (/v1/) keeps its own
+    for (const k of await caches.keys()) if (k !== CACHE && (k.startsWith('rlog-main-') || k === 'residency-log-v1')) await caches.delete(k);
     self.clients.claim();
   })());
 });
@@ -26,6 +28,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (url.origin === location.origin && url.pathname.includes('/v1/')) return; // Design 1 has its own worker
   const cacheable = url.origin === location.origin || url.host === 'cdnjs.cloudflare.com' || url.host.endsWith('gstatic.com') || url.host === 'fonts.googleapis.com';
   if (!cacheable) return;
   e.respondWith((async () => {

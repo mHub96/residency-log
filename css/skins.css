@@ -1,0 +1,107 @@
+/* Residency Log — three skins. Every component reads these tokens; a skin may also restyle structure.
+   ledger: a bound clinical logbook — ivory paper, navy ink, brass rules, serif headings.
+   glass:  midnight frosted glass — deep teal-black, translucent panels, glowing category colours.
+   swiss:  hospital-grade Swiss grid — white, hairlines, one pharmacy green, tabular numerals. */
+
+:root, [data-skin="ledger"] {
+  --bg: #f3efe6; --bg-pattern: none;
+  --surface: #fffdf8; --surface2: #f7f2e8; --sunk: #ece5d6;
+  --ink: #1b2433; --mute: #6b6558; --line: #e2d9c6; --line2: #d4c8ae;
+  --accent: #1d2b4f; --accent-ink: #fbf7ee; --accent-soft: #e6e3d8; --brass: #a8843f;
+  --danger: #a3372b; --ok: #2e6b4f;
+  --hero-bg: #1d2b4f; --hero-ink: #f6f0e1; --hero-mute: rgba(246,240,225,.68); --hero-line: rgba(168,132,63,.55);
+  --tab-bg: rgba(255,253,248,.92); --tab-ink: #8a8372; --tab-on: #1d2b4f;
+  --radius: 14px; --radius-sm: 10px; --radius-lg: 22px;
+  --shadow: 0 1px 0 rgba(27,36,51,.04), 0 10px 26px -18px rgba(27,36,51,.45);
+  --shadow-lg: 0 24px 60px -24px rgba(20,26,40,.55);
+  --blur: none; --glow: none;
+  --f-display: "Fraunces", "Noto Naskh Arabic", Georgia, serif; --f-body: "Source Sans 3", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --display-wt: 600; --display-track: -0.01em;
+  --c-attendance: #2c4a7a; --c-lecture: #7a2e38; --c-poster: #2f6650; --c-clinical_note: #8a6420; --c-attended_event: #5b3f78; --c-other: #4f5b66;
+  color-scheme: light;
+}
+[data-skin="ledger"][data-mode="dark"], [data-skin="ledger"][data-sysdark="1"]:not([data-mode="light"]) {
+  --bg: #12161f; --surface: #1a202c; --surface2: #202838; --sunk: #0e1219;
+  --ink: #ece4d0; --mute: #a39b88; --line: #2b3343; --line2: #3a4356;
+  --accent: #d8b46a; --accent-ink: #141a26; --accent-soft: #2a2f3a; --brass: #c9a35a;
+  --hero-bg: #0d1220; --tab-bg: rgba(20,25,35,.92); --tab-ink: #7f7a6c; --tab-on: #d8b46a;
+  --shadow: 0 10px 26px -18px rgba(0,0,0,.8);
+  --c-attendance: #7d9fd6; --c-lecture: #d9808b; --c-poster: #79c2a0; --c-clinical_note: #dcb35f; --c-attended_event: #b29ad8; --c-other: #9aa6b2;
+  color-scheme: dark;
+}
+
+[data-skin="glass"] {
+  --bg: #061513; --bg-pattern: radial-gradient(60% 45% at 85% 0%, rgba(45,212,191,.28), transparent 70%), radial-gradient(55% 40% at 0% 30%, rgba(129,140,248,.22), transparent 70%), radial-gradient(70% 50% at 50% 110%, rgba(16,185,129,.18), transparent 70%);
+  --surface: rgba(255,255,255,.065); --surface2: rgba(255,255,255,.09); --sunk: rgba(0,0,0,.28);
+  --ink: #eafaf6; --mute: #93b3ad; --line: rgba(255,255,255,.1); --line2: rgba(255,255,255,.16);
+  --accent: #5eead4; --accent-ink: #04201c; --accent-soft: rgba(94,234,212,.14); --brass: #5eead4;
+  --danger: #fb7185; --ok: #34d399;
+  --hero-bg: transparent; --hero-ink: #f0fffb; --hero-mute: rgba(220,250,244,.66); --hero-line: rgba(255,255,255,.12);
+  --tab-bg: rgba(10,30,28,.62); --tab-ink: #7fa39c; --tab-on: #5eead4;
+  --radius: 20px; --radius-sm: 14px; --radius-lg: 28px;
+  --shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 20px 40px -24px rgba(0,0,0,.8);
+  --shadow-lg: 0 30px 80px -20px rgba(0,0,0,.85);
+  --blur: blur(22px) saturate(160%); --glow: 0 0 22px;
+  --f-display: "Sora", "IBM Plex Sans Arabic", system-ui, sans-serif; --f-body: "Inter", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --display-wt: 600; --display-track: -0.02em;
+  --c-attendance: #60a5fa; --c-lecture: #f472b6; --c-poster: #34d399; --c-clinical_note: #fbbf24; --c-attended_event: #a78bfa; --c-other: #22d3ee;
+  color-scheme: dark;
+}
+
+[data-skin="swiss"] {
+  --bg: #f4f5f4; --bg-pattern: none;
+  --surface: #ffffff; --surface2: #f7f8f7; --sunk: #eceeed;
+  --ink: #111614; --mute: #5f6865; --line: #e1e4e2; --line2: #cfd4d1;
+  --accent: #0a7f4f; --accent-ink: #ffffff; --accent-soft: #e3f3ec; --brass: #0a7f4f;
+  --danger: #c62828; --ok: #0a7f4f;
+  --hero-bg: #ffffff; --hero-ink: #111614; --hero-mute: #5f6865; --hero-line: #e1e4e2;
+  --tab-bg: rgba(255,255,255,.94); --tab-ink: #7b8481; --tab-on: #0a7f4f;
+  --radius: 8px; --radius-sm: 6px; --radius-lg: 12px;
+  --shadow: 0 0 0 1px #e1e4e2; --shadow-lg: 0 20px 50px -20px rgba(0,0,0,.35);
+  --blur: none; --glow: none;
+  --f-display: "Inter Tight", "IBM Plex Sans Arabic", system-ui, sans-serif; --f-body: "Inter", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --display-wt: 700; --display-track: -0.025em;
+  --c-attendance: #1f5fae; --c-lecture: #c2410c; --c-poster: #0a7f4f; --c-clinical_note: #b45309; --c-attended_event: #6d28d9; --c-other: #475569;
+  color-scheme: light;
+}
+[data-skin="swiss"][data-mode="dark"], [data-skin="swiss"][data-sysdark="1"]:not([data-mode="light"]) {
+  --bg: #0c0f0e; --surface: #141917; --surface2: #191f1d; --sunk: #090b0a;
+  --ink: #eef2f0; --mute: #95a09b; --line: #252c29; --line2: #33403b;
+  --accent: #3ccf8e; --accent-ink: #04140d; --accent-soft: #10271d;
+  --hero-bg: #141917; --hero-ink: #eef2f0; --hero-mute: #95a09b; --hero-line: #252c29;
+  --tab-bg: rgba(20,25,23,.94); --tab-ink: #6f7a76; --tab-on: #3ccf8e;
+  --shadow: 0 0 0 1px #252c29;
+  --c-attendance: #6aa8f5; --c-lecture: #fb8a5a; --c-poster: #3ccf8e; --c-clinical_note: #f5b44a; --c-attended_event: #b195f5; --c-other: #94a3b8;
+  color-scheme: dark;
+}
+
+/* ---------- skin-specific structure ---------- */
+/* Ledger: ruled paper, double brass rule, stamped dates */
+[data-skin="ledger"] .card, [data-skin="ledger"] .entry { background-image: linear-gradient(var(--surface), var(--surface)); }
+[data-skin="ledger"] .sec-h { border-bottom: 3px double var(--line2); padding-bottom: 8px; }
+[data-skin="ledger"] .hero { border-bottom: 2px solid var(--brass); }
+[data-skin="ledger"] .hero::before { content: ""; position: absolute; inset: 10px; border: 1px solid var(--hero-line); border-radius: 14px; pointer-events: none; }
+[data-skin="ledger"] .entry .date b { font-family: var(--f-display); }
+[data-skin="ledger"] .entry { border-inline-start: 3px solid var(--kc, var(--line2)); }
+[data-skin="ledger"] .sheet { background-image: repeating-linear-gradient(transparent 0 31px, color-mix(in srgb, var(--line) 55%, transparent) 31px 32px); background-color: var(--surface); }
+[data-skin="ledger"] .tile i { border-radius: 50%; border: 1px solid color-mix(in srgb, var(--kc) 35%, transparent); }
+
+/* Glass: frosted panels and glow */
+[data-skin="glass"] .card, [data-skin="glass"] .entry, [data-skin="glass"] .sheet, [data-skin="glass"] .tabbar,
+[data-skin="glass"] .chip, [data-skin="glass"] .search, [data-skin="glass"] .tile, [data-skin="glass"] .dlg-box, [data-skin="glass"] .hero-card {
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+}
+[data-skin="glass"] .sheet { background: rgba(8,26,24,.86); }
+[data-skin="glass"] .tile i, [data-skin="glass"] .entry .kdot { box-shadow: var(--glow) color-mix(in srgb, var(--kc) 55%, transparent); }
+[data-skin="glass"] .hero-card { background: linear-gradient(140deg, rgba(94,234,212,.16), rgba(129,140,248,.10)); border: 1px solid var(--line2); }
+[data-skin="glass"] .btn.primary { box-shadow: 0 8px 28px -8px rgba(94,234,212,.6); }
+[data-skin="glass"] .ring .fg { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--rc, var(--accent)) 70%, transparent)); }
+[data-skin="glass"] .stat b { background: linear-gradient(180deg, #fff, #9ff3e2); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* Swiss: hairlines, square geometry, numeric emphasis */
+[data-skin="swiss"] .card, [data-skin="swiss"] .entry, [data-skin="swiss"] .tile { box-shadow: none; border: 1px solid var(--line); }
+[data-skin="swiss"] .hero { border-bottom: 1px solid var(--line); }
+[data-skin="swiss"] .stat b, [data-skin="swiss"] .num { font-variant-numeric: tabular-nums; }
+[data-skin="swiss"] .sec-h::before { content: ""; display: inline-block; width: 10px; height: 10px; background: var(--accent); margin-inline-end: 10px; vertical-align: middle; }
+[data-skin="swiss"] .entry .date { border-inline-end: 2px solid var(--kc); }
+[data-skin="swiss"] .tile i { border-radius: 4px; }

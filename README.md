@@ -5,7 +5,10 @@ Keep all files together. Then open the site on the phone and choose
 "Add to Home screen" / "Install app".
 
 Files
-- index.html             the app (UI, on-device database, viewer, PDF engine)
+- index.html             app shell
+- css/                   skins.css (3 designs), base.css (components), motion.css (animations)
+- js/                    app.js (screens), pdf.js (report), i18n.js (EN/AR), icons.js, db.js
+- v1/                    frozen Design 1
 - sw.js                  offline support (caches the app and the PDF libraries)
 - manifest.webmanifest   install metadata and icons
 - fonts/                 Unicode font, used only when a PDF contains Arabic or other non-Latin text
@@ -22,4 +25,5 @@ Data
 © Dr. Mohammed Riyadh Jaafar. All rights reserved.
 
 ## Design history
+- **Design 2** (4 Dec 2026, current): three switchable skins (Clinical Ledger, Midnight Glass, Swiss Clinical), English/Arabic, targets & progress rings, reflections, supervisor signatures, calendar heat-map, animated interactions.
 - **Design 1** (3 Dec 2026): branch `design-1`, and a frozen live copy at https://mhub96.github.io/residency-log/v1/
