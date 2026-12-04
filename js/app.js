@@ -5,7 +5,7 @@ import * as db from './db.js';
 import { buildPDF } from './pdf.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.5.1';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.5.2';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
