@@ -228,10 +228,19 @@ class Cat {
     this.setPose('sit');
   }
   say(text, kind = 'any', action) {
-    if (Sound.on) Sound.meow(this.pitch, kind === 'meow1' || kind === 'meow2' ? 'any' : kind, this.voice);
     const b = document.createElement('div'); b.className = 'meow' + (action ? ' plea' : ''); b.textContent = text;
     if (action) { const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = action.label; btn.onclick = e => { e.stopPropagation(); b.remove(); action.run(); }; b.append(btn); }
-    b.style.left = Math.max(6, Math.min(innerWidth - 230, this.x - 18)) + 'px'; b.style.top = (this.y - FEET - (action ? 40 : 26)) + 'px'; layer.append(b); setTimeout(() => b.remove(), action ? 6500 : 1750);
+    b.style.visibility = 'hidden'; layer.append(b);
+    // measure, then sit fully above the cat's head (or below her when there's no room above), tail pointing at her
+    const w = b.offsetWidth, h = b.offsetHeight, head = this.y - FEET, topLimit = scrollY + 64;
+    const left = Math.max(scrollX + 6, Math.min(scrollX + innerWidth - w - 6, this.x - Math.min(28, w / 2)));
+    const below = head - h - 10 < topLimit;
+    b.style.left = left + 'px'; b.style.top = (below ? this.y + 8 : head - h - 10) + 'px';
+    b.style.setProperty('--ax', Math.max(10, Math.min(w - 22, this.x - left - 6)) + 'px'); if (below) b.classList.add('below');
+    b.style.visibility = '';
+    const life = action ? 6500 : 1750;
+    setTimeout(() => b.classList.add('bye'), life - 320); setTimeout(() => b.remove(), life);
+    try { if (Sound.on) Sound.meow(this.pitch, kind === 'meow1' || kind === 'meow2' ? 'any' : kind, this.voice); } catch {}
   }
   /* ---- the lone cat ---- */
   async plead() {
