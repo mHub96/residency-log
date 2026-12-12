@@ -944,7 +944,11 @@ export const Cats = {
   sample() { Sound.ensure(); Sound.load()?.then(() => Sound.meow(1, 'meow1')); },
   act(name, i = 0) { const c = cats[i]; if (c) c._next = name; },   // testing hook: queued as the cat's next action
   football() { football(); },
-  playNow() { if (matchOn) return 'on'; if (cats.length < 2) return 'few'; football(); return 'ok'; },                                                                       // testing hook
+  playNow() {   // everyone turns up at once for the match
+    if (matchOn) return 'on'; if (!enabled) return 'few';
+    while (cats.length < Math.max(2, maxCats)) { const used = new Set(cats.map(c => c.v)), free = VARIANTS.filter(v => !used.has(v)); cats.push(new Cat(pick(free.length ? free : VARIANTS))); }
+    clearTimeout(joinTimer); joinTimer = null; football(); return 'ok';
+  },                                                                       // testing hook
   impostor(i = 0) { nextImp = 0; this.act('impostor', i); },                                      // testing hook
   rampage(i = 0) { lastRampage = 0; this.act('rampage', i); },                                       // testing hook
   party(i = 0) { lastParty = 0; this.act('teaParty', i); },                                         // testing hook

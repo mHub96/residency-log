@@ -465,6 +465,7 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
   say(T.kick, 1800);
   if (window.__fbSuper) teams[0].slice(1).forEach(p => sendOff(p));   // testing only
   await kickoff(kickTeam); if (closed) return cleanup();
+  const wd = { t: performance.now() };
   const loop = new Promise(res => {
     let last = performance.now();
     const step = now => {
@@ -478,6 +479,14 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
       if (clock >= MATCH && phase === 'play' && !busyScript) return res();
       if (clock > impAt && phase === 'play' && !busyScript) { impAt = Infinity; impostor(); }
       benchTick(dt);
+      // watchdog: nothing may freeze. A ball that hasn't moved for 4 s gets played; a stuck stoppage is cleared.
+      { const mv = Math.hypot(ball.x - (wd.x ?? ball.x), ball.y - (wd.y ?? ball.y)); if (mv > 3 || phase !== 'play') { wd.x = ball.x; wd.y = ball.y; wd.t = now; }
+        if (phase === 'play' && !busyScript && now - wd.t > 4000) {
+          wd.t = now; const o = ball.owner;
+          if (o && active(o)) { o.hold = 0; o.cool = 0; kick(o, W / 2 + rand(-GW * .4, GW * .4), goalY(o.team) * .5 + H / 4, .55, 5); }
+          else { ball.owner = null; ball.x = Math.max(12, Math.min(W - 12, ball.x)); ball.y = Math.max(12, Math.min(H - 12, ball.y)); const n = nearestTo(P, ball.x, ball.y); if (n) { ball.owner = n; ball.last = n; n.hold = 200; } }
+        }
+        if (busyScript) { wd.s = wd.s || now; if (now - wd.s > 30000) { busyScript = false; phase = 'play'; ref.busy = false; ref.gone = false; ref.el.style.visibility = ''; P.forEach(q => { q.chase = false; if (q.el) q.el.style.visibility = ''; }); ball.el.style.visibility = ''; wd.s = 0; } } else wd.s = 0; }
       if (clock > heistAt && phase === 'play' && !busyScript && !ref.gone) { heistAt = Infinity; heist(); }
       if (clock > fightAt && phase === 'play' && !busyScript) {
         const pair = []; for (const a of teams[0]) for (const b of teams[1]) if (active(a) && active(b) && a.role !== 'gk' && b.role !== 'gk' && Math.hypot(a.x - b.x, a.y - b.y) < 50 * u) pair.push([a, b]);
@@ -503,6 +512,10 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
             tx = h.x + (ball.x - h.x) * .22; ty = h.y + (tm === 0 ? push : -push);
             if (p.role === 'gk') {   // stays on its line, follows the ball, dives when asked
               const gy = tm === 0 ? 10 : H - 10; tx = Math.max(W / 2 - GW / 2 + 6, Math.min(W / 2 + GW / 2 - 6, ball.x)); ty = gy + (tm === 0 ? 1 : -1) * Math.min(GA.d, Math.abs(ball.y - gy) * .12); sp = p.sp * .8;
+              if (owner === p && !p.hold && !p.cool) {   // keeper with the ball: throw or kick it out
+                const to = bestPass(p); if (to && Math.random() < .6) kick(p, to.x, to.y, Math.min(.6, .25 + Math.hypot(to.x - p.x, to.y - p.y) / H * .8), 3);
+                else kick(p, W / 2 + rand(-W * .3, W * .3), H / 2 + (tm === 0 ? -1 : 1) * rand(-H * .1, H * .1), .62, 8);
+              }
               if (p.dive) { p.dive.t -= dt; tx = W / 2 + p.dive.dir * GW * .38; sp = p.sp * 2.2; p.pose = 'jump'; if (p.dive.t <= 0) p.dive = null; }
               // claim a loose ball in its area
               if (!owner && !p.cool && Math.hypot(ball.x - p.x, ball.y - p.y) < 14 * u + 4 && ball.z < 14 && Math.abs(ball.y - (tm === 0 ? 0 : H)) < PB.d) {
