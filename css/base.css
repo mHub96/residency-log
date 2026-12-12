@@ -355,7 +355,7 @@ body.gated > :not(.gate):not(script):not(#toast):not(.dlg){display:none!importan
 .tchip button{width:22px;height:22px;border-radius:50%;border:0;background:transparent;color:inherit;display:grid;place-items:center;padding:0;cursor:pointer}
 .tchip button .ic{width:14px;height:14px}
 .tagin{flex:1;min-width:120px;border:0;outline:0;background:transparent;font:inherit;font-size:15px;color:var(--ink);padding:6px 4px}
-.tagsug{position:absolute;inset-inline:0;top:calc(100% + 6px);z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);box-shadow:var(--shadow-lg);padding:4px;max-height:240px;overflow:auto}
+.tagsug{position:absolute;inset-inline:0;top:calc(100% + 6px);z-index:30;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);box-shadow:var(--shadow-lg);padding:4px;max-height:240px;overflow:auto}
 .tagsug button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;text-align:start;cursor:pointer}
 .tagsug button[aria-selected=true],.tagsug button:hover{background:var(--accent-soft)}
 .tagsug button small{display:block;color:var(--mute);font-size:12px}

@@ -105,3 +105,8 @@
 [data-skin="swiss"] .sec-h::before { content: ""; display: inline-block; width: 10px; height: 10px; background: var(--accent); margin-inline-end: 10px; vertical-align: middle; }
 [data-skin="swiss"] .entry .date { border-inline-end: 2px solid var(--kc); }
 [data-skin="swiss"] .tile i { border-radius: 4px; }
+/* Glass: tag suggestions must sit on a solid panel, or the form underneath shows through */
+[data-skin="glass"] .tagsug { background: #0b1f1d; border: 1px solid var(--accent); box-shadow: 0 18px 40px -6px rgba(0,0,0,.85), 0 0 0 1px rgba(94,234,212,.15), 0 0 24px -6px rgba(94,234,212,.45); z-index: 30; }
+[data-skin="glass"] .tagsug button { color: #eafffa; }
+[data-skin="glass"] .tagsug button + button { border-top: 1px solid rgba(255,255,255,.06); border-radius: 0; }
+[data-skin="glass"] .tagsug button[aria-selected=true], [data-skin="glass"] .tagsug button:hover { background: rgba(94,234,212,.18); border-radius: 10px; }
