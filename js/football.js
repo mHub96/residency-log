@@ -185,7 +185,7 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
     ref.tx = fx + 26; ref.ty = fy;
     victim.pose = 'sorry'; victim.face = 'sorry'; victim.rolling = 900;    // a dramatic roll on the grass
     await sleep(900);
-    const r = Math.random(), card = r < .06 ? 'red' : r < .36 ? 'yellow' : '';
+    const r = Math.random(), card = r < .12 ? 'red' : r < .55 ? 'yellow' : '';
     if (card || offender.yel) {
       const c = card === 'red' || (card && offender.yel) ? 'red' : 'yellow';
       ref.card = c; ref.left = offender.x < ref.x; say(c === 'red' ? T.red : T.yellow, 2000); FX.whistle(1);
@@ -240,7 +240,7 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
   const confetti = color => { for (let i = 0; i < 40; i++) { const c = document.createElement('i'); c.className = 'fconf'; c.style.left = rand(0, W) + 'px'; c.style.top = '-10px'; c.style.background = i % 3 ? color : '#ffd23f'; field.append(c); c.animate([{ transform: `translate(0,0) rotate(0)` }, { transform: `translate(${rand(-40, 40)}px,${H * rand(.5, 1)}px) rotate(${rand(200, 720)}deg)`, opacity: 0 }], { duration: rand(1400, 2400), easing: 'ease-in' }).finished.then(() => c.remove()).catch(() => c.remove()); } };
 
   // two players lose their tempers: a cartoon dust-up, then cards for both
-  let fightAt = window.__fbFight || rand(30000, 60000);
+  let fightAt = window.__fbFight || rand(15000, 35000);
   const fightBody = async (a, b) => {
     if (!a || !b || !active(a) || !active(b)) return;
     FX.whistle(3); FX.crowd(true); say(pick(T.fight), 2400); ball.owner = null; ball.vx = ball.vy = 0;
@@ -254,11 +254,12 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
     bubble(a, '💫', 1400); bubble(b, '💫', 1400);
     ref.tx = mx; ref.ty = my - 30; await sleep(900);
     for (const p of [a, b]) {   // a card each (a second yellow means off you go)
-      const c = p.yel || Math.random() < .15 ? 'red' : 'yellow'; ref.left = p.x < ref.x; showCard(c); FX.whistle(1); say(c === 'red' ? T.red : T.yellow, 1300); await sleep(1200);
+      const r = Math.random(); if (r < .2) continue;   // the referee lets this one off… at random
+      const c = p.yel || r > .78 ? 'red' : 'yellow'; ref.left = p.x < ref.x; showCard(c); FX.whistle(1); say(c === 'red' ? T.red : T.yellow, 1300); await sleep(1200);
       if (c === 'yellow') p.yel = true; else { bubble(p, T.off, 1600); await sleep(700); p.off = true; p.tx = p.x < W / 2 ? -40 : W + 40; p.ty = p.y; p.leaving = true; }
     }
     a.face = b.face = ''; ball.x = mx; ball.y = my; ball.z = 0; drawBall(); FX.whistle(1); say(T.resume, 1400);
-    fightAt = clock + rand(45000, 80000);
+    fightAt = clock + rand(20000, 40000);
   };
   const scuffle = (a, b) => script(() => fightBody(a, b));
   // the impostor can crash the match
@@ -408,7 +409,8 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
           // tackle the player with the ball
           if (phase === 'play' && owner && owner.team !== tm && p.role !== 'gk' && !p.cool && Math.hypot(owner.x - p.x, owner.y - p.y) < 10 * u + 3) {
             p.cool = 700; const r = Math.random();
-            if (r < .08) { foul(owner, p); break; }
+            if (r < .07) { scuffle(owner, p); break; }   // the tackle turns into a brawl
+            else if (r < .15) { foul(owner, p); break; }
             else if (r < .46) { ball.owner = p; ball.last = p; p.hold = 250; owner.cool = 600; FX.kick(.5); }
           }
           draw(p);
