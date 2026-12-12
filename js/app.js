@@ -5,7 +5,7 @@ import * as db from './db.js';
 import { buildPDF } from './pdf.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.8.1';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.8.2';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -43,7 +43,7 @@ const VIEWS = ['log', 'calendar', 'progress', 'more'];
 
 /* ================= state ================= */
 const S = { profile: null, acts: [], files: new Map(), filter: 'all', query: '', targets: {}, yearStart: null,
-  cats: ls.get('cats') === '1', catSound: ls.get('catSound') !== '0', catCount: Math.max(1, Math.min(CAT_MAX, Math.round(+ls.get('catCount') || 2))),
+  cats: ls.get('cats') === '1', catSound: ls.get('catSound') !== '0', catCount: Math.max(1, Math.min(CAT_MAX, Math.round(+ls.get('catCount') || 2))), catFootball: ls.get('catFootball') !== '0',
   skin: ls.get('skin') || 'ledger', mode: ls.get('mode') || 'auto', view: 'log', cal: new Date(), calSel: today(), prevNums: {} };
 const session = new Map(), urlCache = new Map();
 const thumbURL = r => { if (!r?.thumb) return ''; if (!urlCache.has(r.id)) urlCache.set(r.id, URL.createObjectURL(r.thumb)); return urlCache.get(r.id); };
@@ -803,7 +803,8 @@ function renderMore() {
       <div class="rowbtn" style="cursor:default"><span class="ii">${icon('sparkCat')}</span><span class="tt"><b>${t('cats')}</b><span>${esc(t('catsD'))}</span></span><button class="switch" id="swCats" role="switch" aria-checked="${S.cats}" aria-label="${esc(t('cats'))}"></button></div>
       ${S.cats ? `<div class="rowbtn" style="cursor:default"><span class="ii">${icon('sound')}</span><span class="tt"><b>${t('catSound')}</b></span><button class="switch" id="swSound" role="switch" aria-checked="${S.catSound}" aria-label="${esc(t('catSound'))}"></button></div>
       <div class="rowbtn catn" style="cursor:default;flex-wrap:wrap;row-gap:10px"><span class="ii">${icon('paw')}</span><span class="tt"><b>${t('catCount')}</b><span>${esc(t('catCountD', { n: CAT_MAX }))}</span></span><div class="seg" id="catN" style="grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.7fr);gap:6px;flex:1 0 100%">${[1, 2, 3].map(n => `<button data-n="${n}" aria-pressed="${S.catCount === n && !S.catCustom}" style="min-height:42px">${n}</button>`).join('')}<button data-n="c" aria-pressed="${S.catCount > 3 || !!S.catCustom}" style="min-height:42px">${t('catCustom')}</button></div>
-        ${S.catCount > 3 || S.catCustom ? `<div class="stepper" id="catStep" style="flex:1 0 100%;justify-content:space-between"><span style="font-size:13.5px;color:var(--ink-2,inherit)">${esc(t('catHow'))}</span><span style="display:flex;align-items:center;gap:6px"><button data-d="-1" aria-label="−">−</button><output aria-live="polite">${S.catCount}</output><button data-d="1" aria-label="+">+</button></span></div>` : ''}</div>` : ''}
+        ${S.catCount > 3 || S.catCustom ? `<div class="stepper" id="catStep" style="flex:1 0 100%;justify-content:space-between"><span style="font-size:13.5px;color:var(--ink-2,inherit)">${esc(t('catHow'))}</span><span style="display:flex;align-items:center;gap:6px"><button data-d="-1" aria-label="−">−</button><output aria-live="polite">${S.catCount}</output><button data-d="1" aria-label="+">+</button></span></div>` : ''}
+        <div class="rowbtn" id="catFb" style="cursor:default;flex:1 0 100%;padding-inline:0"${S.catCount === CAT_MAX ? '' : ' hidden'}><span class="ii">⚽</span><span class="tt"><b>${t('catFootball')}</b><span>${esc(t('catFootballD'))}</span></span><button class="switch" id="swFb" role="switch" aria-checked="${S.catFootball}" aria-label="${esc(t('catFootball'))}"></button></div></div>` : ''}
     </div></section>
     <section class="sec"><div class="sec-h"><h2>${t('cloudT')}</h2></div><div class="group" id="cloudGrp">${cloudRows()}</div></section>
     <section class="sec"><div class="sec-h"><h2>${t('dataT')}</h2></div><div class="group">
@@ -825,7 +826,8 @@ function renderMore() {
   $('#skins').onclick = e => { const b = e.target.closest('[data-pick]'); if (b && b.dataset.pick !== S.skin) setSkin(b.dataset.pick, e); };
   $('#modes')?.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b && b.dataset.m !== S.mode) setMode(b.dataset.m, e); });
   $('#langs').onclick = e => { const b = e.target.closest('[data-l]'); if (b && b.dataset.l !== getLang()) setLanguage(b.dataset.l); };
-  const applyCats = () => { ls.set('cats', S.cats ? '1' : '0'); ls.set('catSound', S.catSound ? '1' : '0'); ls.set('catCount', S.catCount); Cats.set({ on: S.cats, sound: S.catSound, count: S.catCount }); };
+  const applyCats = () => { ls.set('cats', S.cats ? '1' : '0'); ls.set('catSound', S.catSound ? '1' : '0'); ls.set('catCount', S.catCount); ls.set('catFootball', S.catFootball ? '1' : '0'); Cats.set({ on: S.cats, sound: S.catSound, count: S.catCount, football: S.catFootball }); const fb = $('#catFb'); if (fb) fb.hidden = S.catCount !== CAT_MAX; };
+  $('#swFb')?.addEventListener('click', () => { S.catFootball = !S.catFootball; $('#swFb').setAttribute('aria-checked', S.catFootball); applyCats(); });
   $('#swCats').onclick = () => { S.cats = !S.cats; applyCats(); renderMore(); if (S.cats && S.catSound) Cats.sample(); };
   $('#swSound')?.addEventListener('click', () => { S.catSound = !S.catSound; applyCats(); $('#swSound').setAttribute('aria-checked', S.catSound); if (S.catSound) Cats.sample(); });
   $('#catN')?.addEventListener('click', e => {
@@ -1360,7 +1362,7 @@ function renderAll() { renderTop(); renderLog(); renderCal(); renderProg(); rend
   if (!u || u.status !== 'approved') { await gate(); await load(); }
   else Sync.refreshMe().catch(() => {});
   renderAll(); go(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'log', false);
-  Cats.init({ t, playIcon, goSettings: () => { go('more'); setTimeout(() => $('#catN')?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' }), 380); } }); if (S.cats) setTimeout(() => Cats.set({ on: true, sound: S.catSound, count: S.catCount }), 1200);
+  Cats.init({ t, playIcon, goSettings: () => { go('more'); setTimeout(() => $('#catN')?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' }), 380); } }); if (S.cats) setTimeout(() => Cats.set({ on: true, sound: S.catSound, count: S.catCount, football: S.catFootball }), 1200);
   if (!S.profile?.training_center) setTimeout(() => profileSheet(true), 350);
   try { if (navigator.storage?.persist && !(await navigator.storage.persisted())) navigator.storage.persist(); } catch {}
   if (Sync.pushSupported() && Notification.permission === 'default' && !ls.get('pushAsked')) setTimeout(() => pushOffer(), 4000);

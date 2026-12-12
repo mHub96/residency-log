@@ -257,7 +257,6 @@
 .stadium .fp.ref .torso .ol{fill:url(#refStr)}
 .stadium .fball{position:absolute;left:0;top:0;width:0;height:0}
 .stadium .fball svg{position:absolute;left:0;top:0;width:11px;height:11px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.4))}
-.stadium .fball .sh{position:absolute;left:-5px;top:1px;width:10px;height:4px;border-radius:50%;background:#000;opacity:.4}
 .stadium .fbanner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.4);opacity:0;pointer-events:none;z-index:6000;font:900 40px/1 var(--f-display,var(--f-body));letter-spacing:1px;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.35),0 0 24px rgba(255,255,255,.4);white-space:nowrap;padding:10px 18px;border-radius:16px}
 .stadium .fbanner.on{animation:banIn .5s cubic-bezier(.3,1.6,.5,1) forwards}
 .stadium .fbanner.goal{font-size:56px;background:linear-gradient(135deg,#ffd23f,#ff7b00);color:#3b1d00;text-shadow:0 2px 0 rgba(255,255,255,.5)}

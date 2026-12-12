@@ -12,7 +12,7 @@ const S = {
     yellow: 'Yellow card!', red: 'RED CARD!', off: 'Unfair!! I barely touched him!',
     talk: ['What a pass!', 'He\'s using his tail — is that allowed?', 'VAR is checking… VAR is asleep.', 'Lovely footwork. Pawwork.', 'The keeper is grooming. In the middle of the match.', 'Somebody threw a fish on the pitch!', 'That shot was purr-fect… ly wide.', 'The crowd goes wild! Both of them.', 'He stopped to chase his own tail!', 'Nutmeg! Or catnip-meg?', 'Is that a dive? It\'s definitely a dive.', 'The referee is not impressed.', 'Tiki-taka? More like tiki-meow.', 'Crossbar! Oh, there isn\'t one. Never mind.', 'Lie down, take a nap, get up, score. Classic.'],
     goalTalk: ['What a strike!', 'Into the top corner!', 'The keeper never saw it coming!', 'Pure class!', 'Off the backside — it counts!'],
-    imp: 'THE REFEREE WAS THE IMPOSTOR!!', refSus: 'Wait… what is the referee doing?', newRef: 'A new referee runs on. Hopefully a real one.', impWin: 'The cats sent it packing!', impLose: 'It got away with a player…'
+    fight: ['FIGHT! FIGHT!', 'Oh no, they\'re brawling!', 'Fur is flying!', 'Somebody call security!'], imp: 'THE REFEREE WAS THE IMPOSTOR!!', refSus: 'Wait… what is the referee doing?', newRef: 'A new referee runs on. Hopefully a real one.', impWin: 'The cats sent it packing!', impLose: 'It got away with a player…'
   },
   ar: {
     teams: ['نادي الشوارب', 'اتحاد المخالب'], close: 'إغلاق', goal: 'هدف!', foul: 'خطأ!', pen: 'ضربة جزاء!', saved: 'تصدّي!', miss: 'ضاعت!', half: 'نهاية الشوط الأول', full: 'نهاية المباراة',
@@ -20,7 +20,7 @@ const S = {
     yellow: 'بطاقة صفراء!', red: 'بطاقة حمراء!', off: 'ظلم!! بالكاد لمسته!',
     talk: ['يا لها من تمريرة!', 'يلعب بذيله… هل هذا مسموح؟', 'الفار يراجع… الفار نايم.', 'مهارة رائعة بالمخالب!', 'الحارس يلحس فروه بنص المباراة!', 'أحدهم رمى سمكة بالملعب!', 'تسديدة مثالية… خارج المرمى بمتر.', 'الجمهور يشتعل! الاثنين.', 'توقف ليلحق ذيله!', 'كوبري! من بين الأرجل!', 'هذا تمثيل؟ أكيد تمثيل.', 'الحكم مو مقتنع أبداً.', 'تيكي تاكا؟ تيكي مياو!', 'نام شوية، قام، وسجّل. كلاسيكي.'],
     goalTalk: ['يا لها من قذيفة!', 'في الزاوية العليا!', 'الحارس ما شافها!', 'هدف عالمي!', 'بالظهر… ومحسوب!'],
-    imp: 'الحكم كان هو الدخيل!!', refSus: 'لحظة… شنو يسوي الحكم؟', newRef: 'حكم جديد يدخل الملعب… إن شاء الله حقيقي.', impWin: 'القطط طردوه!', impLose: 'هرب ومعه لاعب…'
+    fight: ['عركة! عركة!', 'لا لا، تعاركوا!', 'الفرو يطير بالهوا!', 'نادوا الأمن!'], imp: 'الحكم كان هو الدخيل!!', refSus: 'لحظة… شنو يسوي الحكم؟', newRef: 'حكم جديد يدخل الملعب… إن شاء الله حقيقي.', impWin: 'القطط طردوه!', impLose: 'هرب ومعه لاعب…'
   }
 };
 const L = () => S[getLang?.() === 'ar' ? 'ar' : 'en'];
@@ -109,11 +109,11 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
   };
   dressRef(ref.el);
   const ball = { x: W / 2, y: H / 2, z: 0, vx: 0, vy: 0, vz: 0, owner: null, last: null, spin: 0, el: document.createElement('div') };
-  ball.el.className = 'fball'; ball.el.innerHTML = '<i class="sh"></i><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9.2" fill="#fff" stroke="#222" stroke-width="1"/><path d="M10 6.2l3.6 2.6-1.4 4.2H7.8L6.4 8.8z" fill="#222"/><path d="M10 .8v5.4M13.6 8.8l5-1.8M12.2 13l3.2 4.4M7.8 13l-3.2 4.4M6.4 8.8l-5-1.8" stroke="#222" stroke-width="1"/></svg>';
+  ball.el.className = 'fball'; ball.el.innerHTML = '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9.2" fill="#fff" stroke="#222" stroke-width="1"/><path d="M10 6.2l3.6 2.6-1.4 4.2H7.8L6.4 8.8z" fill="#222"/><path d="M10 .8v5.4M13.6 8.8l5-1.8M12.2 13l3.2 4.4M7.8 13l-3.2 4.4M6.4 8.8l-5-1.8" stroke="#222" stroke-width="1"/></svg>';
   field.append(ball.el);
   const S0 = s * (W < 330 ? .92 : 1);
   const draw = (o, scaleMul = 1) => { if (!o.el) return; o.el.style.transform = `translate(${o.x}px,${o.y}px)`; const c = o.el.querySelector('.cat'); const cls = `cat ${['sit', 'groom', 'sorry'].includes(o.pose) ? 'is-sit' : 'is-stand'} ${o.pose}${o.face ? ' f-' + o.face : ''}${o.left ? ' left' : ''}`; if (c.className !== cls) c.className = cls; c.style.transform = `translate(${-42 * S0 * scaleMul}px,${-63 * S0 * scaleMul}px) scale(${S0 * scaleMul})`; o.el.style.zIndex = Math.round(o.y + 10); };
-  const drawBall = () => { const b = ball; b.el.style.transform = `translate(${b.x}px,${b.y}px)`; const sv = b.el.querySelector('svg'); sv.style.transform = `translate(-50%,calc(-50% - ${b.z}px)) rotate(${b.spin}deg)`; b.el.querySelector('.sh').style.opacity = String(Math.max(.15, .5 - b.z / 60)); b.el.style.zIndex = Math.round(b.y + 11); };
+  const drawBall = () => { const b = ball; b.el.style.transform = `translate(${b.x}px,${b.y}px)`; const sv = b.el.querySelector('svg'); sv.style.transform = `translate(-50%,calc(-50% - ${b.z}px)) rotate(${b.spin}deg)`; b.el.style.zIndex = Math.round(b.y + 11); };
 
   // ---------- 1) painting the pitch: each team works from its end towards the middle ----------
   P.forEach(p => { p.el.style.opacity = '0'; });
@@ -197,6 +197,7 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
       }
     }
     victim.face = ''; victim.pose = 'sit';
+    if (!offender.off && Math.random() < .2) { fightAt = Infinity; await fightBody(victim, offender); return; }   // tempers flare
     const defTeam = 1 - victim.team;
     if (inBox(fx, fy, defTeam)) await penalty(victim.team);
     else {
@@ -238,6 +239,28 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
   const showCard = c => { const k = document.createElement('div'); k.className = 'fcard ' + c; k.style.left = ref.x + 'px'; k.style.top = (ref.y - 64 * S0) + 'px'; field.append(k); setTimeout(() => k.remove(), 1300); };
   const confetti = color => { for (let i = 0; i < 40; i++) { const c = document.createElement('i'); c.className = 'fconf'; c.style.left = rand(0, W) + 'px'; c.style.top = '-10px'; c.style.background = i % 3 ? color : '#ffd23f'; field.append(c); c.animate([{ transform: `translate(0,0) rotate(0)` }, { transform: `translate(${rand(-40, 40)}px,${H * rand(.5, 1)}px) rotate(${rand(200, 720)}deg)`, opacity: 0 }], { duration: rand(1400, 2400), easing: 'ease-in' }).finished.then(() => c.remove()).catch(() => c.remove()); } };
 
+  // two players lose their tempers: a cartoon dust-up, then cards for both
+  let fightAt = window.__fbFight || rand(30000, 60000);
+  const fightBody = async (a, b) => {
+    if (!a || !b || !active(a) || !active(b)) return;
+    FX.whistle(3); FX.crowd(true); say(pick(T.fight), 2400); ball.owner = null; ball.vx = ball.vy = 0;
+    a.face = b.face = 'mad'; bubble(a, pick(['Hsss!', 'Grrr!']), 800); await sleep(500);
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    a.el.style.visibility = b.el.style.visibility = 'hidden';
+    await dustUp(mx, my - 14, [a.v, b.v], [a.src || {}, b.src || {}], field);
+    if (closed) return;
+    a.x = Math.max(8, mx - 22 * u); b.x = Math.min(W - 8, mx + 22 * u); a.y = b.y = my; a.left = false; b.left = true;
+    a.el.style.visibility = b.el.style.visibility = ''; a.pose = b.pose = 'sit'; a.face = b.face = 'sorry'; draw(a); draw(b);
+    bubble(a, '💫', 1400); bubble(b, '💫', 1400);
+    ref.tx = mx; ref.ty = my - 30; await sleep(900);
+    for (const p of [a, b]) {   // a card each (a second yellow means off you go)
+      const c = p.yel || Math.random() < .15 ? 'red' : 'yellow'; ref.left = p.x < ref.x; showCard(c); FX.whistle(1); say(c === 'red' ? T.red : T.yellow, 1300); await sleep(1200);
+      if (c === 'yellow') p.yel = true; else { bubble(p, T.off, 1600); await sleep(700); p.off = true; p.tx = p.x < W / 2 ? -40 : W + 40; p.ty = p.y; p.leaving = true; }
+    }
+    a.face = b.face = ''; ball.x = mx; ball.y = my; ball.z = 0; drawBall(); FX.whistle(1); say(T.resume, 1400);
+    fightAt = clock + rand(45000, 80000);
+  };
+  const scuffle = (a, b) => script(() => fightBody(a, b));
   // the impostor can crash the match
   let impAt = window.__fbImp || rand(25000, 70000), imp = null;   // the referee is not what he seems… (again and again)
   const impostor = () => script(async () => {
@@ -321,6 +344,10 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
       if (!half2 && clock > MATCH / 2 && phase === 'play' && !busyScript) { half2 = true; script(async () => { FX.whistle(2, true); await banner(T.half, 'half', 1800); await kickoff(1 - kickTeam); }); }
       if (clock >= MATCH && phase === 'play' && !busyScript) return res();
       if (clock > impAt && phase === 'play' && !busyScript) { impAt = Infinity; impostor(); }
+      if (clock > fightAt && phase === 'play' && !busyScript) {
+        const pair = []; for (const a of teams[0]) for (const b of teams[1]) if (active(a) && active(b) && a.role !== 'gk' && b.role !== 'gk' && Math.hypot(a.x - b.x, a.y - b.y) < 50 * u) pair.push([a, b]);
+        if (pair.length) { fightAt = Infinity; const [a, b] = pick(pair); scuffle(a, b); }
+      }
       if (clock > talkAt && phase === 'play') { talkAt = clock + rand(5000, 9000); say(pick(T.talk), 2600); comedy(); }
       // ---- players ----
       const owner = ball.owner;
@@ -387,6 +414,14 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
           draw(p);
         }
       }
+      // ---- nobody stands on top of anybody: players gently push apart ----
+      { const act = P.filter(p => active(p) && !p.taken && p.el.style.visibility !== 'hidden'), md = 15 * u + 8;
+        for (let a = 0; a < act.length; a++) for (let b = a + 1; b < act.length; b++) {
+          const p = act[a], q = act[b], dx = q.x - p.x, dy = (q.y - p.y) * 1.6, d = Math.hypot(dx, dy);
+          if (d < md) { const k = (md - d) / 2, nx = d ? dx / d : (Math.random() - .5), ny = d ? dy / d / 1.6 : (Math.random() - .5); p.x -= nx * k; p.y -= ny * k; q.x += nx * k; q.y += ny * k; }
+        }
+        if (!ref.gone) for (const p of act) { const dx = ref.x - p.x, dy = (ref.y - p.y) * 1.6, d = Math.hypot(dx, dy); if (d < md && d > 0) { ref.x += dx / d * (md - d); ref.y += dy / d / 1.6 * (md - d); } }
+        for (const p of act) { if (!p.leaving) { p.x = Math.max(4, Math.min(W - 4, p.x)); p.y = Math.max(4, Math.min(H - 4, p.y)); } draw(p); } }
       // ---- referee keeps up with play ----
       if (!ref.gone) { const rx = ref.tx ?? Math.max(10, Math.min(W - 10, ball.x + (ball.x < W / 2 ? 50 : -50) * u)), ry = ref.ty ?? Math.max(10, Math.min(H - 10, ball.y + 20)); const dx = rx - ref.x, dy = ry - ref.y, d = Math.hypot(dx, dy);
         if (d > 3) { const m = Math.min(d, .09 * u * dt); ref.x += dx / d * m; ref.y += dy / d * m; ref.pose = 'walk'; ref.left = dx < 0; } else ref.pose = 'sit'; draw(ref); if (phase === 'play' && !busyScript) { ref.tx = ref.ty = undefined; } }
