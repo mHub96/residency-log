@@ -206,3 +206,17 @@
 .teacup{position:absolute;z-index:39;pointer-events:none;width:22px;height:16px;margin:-8px 0 0 -11px}
 .teacup svg{width:100%;height:100%;display:block}
 @media (prefers-reduced-motion: reduce){.teatable .steam{animation:none;opacity:.5}}
+/* the impostor */
+.cat.glitch svg{animation:imGlitch .09s steps(2) infinite;filter:hue-rotate(200deg) saturate(1.6)}
+@keyframes imGlitch{0%{transform:translate(-2px,0) skewX(6deg)}100%{transform:translate(2px,-1px) skewX(-6deg)}}
+.alien{position:absolute;z-index:40;pointer-events:auto;width:64px;height:80px;transform:translate(-50%,-100%);cursor:pointer;touch-action:none}
+.alien svg{width:100%;height:100%;display:block;filter:drop-shadow(0 4px 6px rgba(0,0,0,.35))}
+.alien.left svg{transform:scaleX(-1)}
+.alien.run svg{animation:alBob .24s ease-in-out infinite alternate}
+.alien.run .lg1{animation:alLeg .24s linear infinite alternate;transform-origin:30px 84px}
+.alien.run .lg2{animation:alLeg .24s linear infinite alternate-reverse;transform-origin:50px 84px}
+.alien.scared .al-iris{fill:#ffd23f}
+.alien.scared svg{animation:alBob .12s ease-in-out infinite alternate}
+@keyframes alBob{from{translate:0 0}to{translate:0 -4px}}
+@keyframes alLeg{from{rotate:-25deg}to{rotate:25deg}}
+@media (prefers-reduced-motion: reduce){.cat.glitch svg,.alien.run svg,.alien.run .lg1,.alien.run .lg2{animation:none}}

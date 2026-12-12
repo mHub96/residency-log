@@ -147,6 +147,14 @@ const Sound = {
     const o = c.createOscillator(), og = c.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(45, t + .09);
     og.gain.setValueAtTime(.2, t); og.gain.exponentialRampToValueAtTime(.001, t + .1); o.connect(og).connect(this.master); o.start(t); o.stop(t + .11);
   },
+  growl(scared) { // a low, wobbly alien rumble (or a squeak when it gets caught)
+    const c = this.ensure(); if (!c) return; const t = c.currentTime, o = c.createOscillator(), lf = c.createOscillator(), lg = c.createGain(), g = c.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(scared ? 380 : 120, t); o.frequency.exponentialRampToValueAtTime(scared ? 900 : 55, t + (scared ? .3 : .7));
+    lf.frequency.value = scared ? 30 : 9; lg.gain.value = scared ? 40 : 18; lf.connect(lg).connect(o.frequency);
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = scared ? 2400 : 700;
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.16, t + .05); g.gain.exponentialRampToValueAtTime(.001, t + (scared ? .35 : .8));
+    o.connect(f).connect(g).connect(this.master); o.start(t); lf.start(t); o.stop(t + .85); lf.stop(t + .85);
+  },
   glass() { // tinkle of cracking glass
     const c = this.ensure(); if (!c) return; const t = c.currentTime;
     const s = this.noise(.35), hp = c.createBiquadFilter(), g = c.createGain(); hp.type = 'highpass'; hp.frequency.value = 3500; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .35); s.connect(hp).connect(g).connect(this.master); s.start(t);
@@ -165,6 +173,7 @@ const isLonely = () => enabled && maxCats === 1 && cats.length === 1;
 const onSettings = () => { const v = document.querySelector('#vMore'); return !!v && !v.hidden; };
 const drop = k => { fallen = fallen.filter(x => x !== k); };
 const isFallen = el => fallen.some(k => k.el === el || k.el.contains(el) || el.contains(k.el));
+let nextImp = Date.now() + rand(150000, 300000), kidnap = false;   // the impostor strikes now and then, one at a time
 let lastRampage = 0, partying = false, lastParty = Date.now() - 45000;
 let brawling = false, lastBrawl = Date.now() - 25000;   // fights: one at a time, at least 40 s apart
 let fiddler = null, lastFiddle = 0, minusLessons = 0;   // settings mischief: who is pressing, when, and how often '−' cost a friend
@@ -257,9 +266,78 @@ class Cat {
     setTimeout(() => b.classList.add('bye'), life - 320); setTimeout(() => { b.remove(); this.bubbles?.delete(b); }, life);
     try { if (Sound.on) Sound.meow(this.pitch, kind === 'meow1' || kind === 'meow2' ? 'any' : kind, this.voice); } catch {}
   }
+  /* ---- the impostor: a cat that was never a cat. It sheds its disguise, grabs a friend and makes off with her.
+     Tap it before it leaves the screen and it drops her and flees alone. ---- */
+  prey() {
+    if (kidnap || brawling || partying || busy() || isLonely() || this.mode || this.sorry || mine(this) || fiddler === this) return null;
+    const b = bounds(), ok = c => c !== this && c.alive && !c.mode && !c.hold && !c.sorry && !mine(c) && fiddler !== c && c.x > b.x0 - 4 && c.x < b.x1 + 4 && c.y > b.y0 - 20 && c.y < b.y1 + 20;
+    const o = cats.filter(ok); return o.length ? o.sort((a, c) => Math.abs(a.x - this.x) - Math.abs(c.x - this.x))[0] : null;
+  }
+  async impostor() {
+    const v = this.prey(); if (!v) return;
+    kidnap = true; nextImp = Infinity; this.mode = 'imp'; v.mode = 'taken'; v.interrupt(); v.hush();
+    const b = bounds(); let al = null, rescued = false;
+    try {
+      // stroll up beside her like any cat would
+      const side = this.x < v.x ? -1 : 1;
+      await this.moveTo(Math.max(b.x0, Math.min(b.x1, v.x + side * 58)), v.y, { jumpOK: false, force: true });
+      this.left = side > 0; this.setPose('sit'); v.left = side < 0; v.setPose('sit'); await sleep(700);
+      // the disguise glitches… and comes off
+      this.el.classList.add('glitch'); if (Sound.on) Sound.growl(); await sleep(750);
+      al = document.createElement('div'); al.className = 'alien' + (this.left ? ' left' : '');
+      al.innerHTML = `<svg viewBox="0 0 80 100"><g class="al-legs"><path class="lg1" d="M30 84q-3 10-9 12" stroke="#3b1f55" stroke-width="7" stroke-linecap="round" fill="none"/><path class="lg2" d="M50 84q3 10 9 12" stroke="#3b1f55" stroke-width="7" stroke-linecap="round" fill="none"/></g>
+        <path d="M40 6C22 6 14 26 14 48c0 22 8 38 26 38s26-16 26-38C66 26 58 6 40 6z" fill="#5b2d83" stroke="#2a1240" stroke-width="2.4"/>
+        <path d="M24 14l-6-10 12 6M56 14l6-10-12 6" fill="#5b2d83" stroke="#2a1240" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M22 50c6 4 30 4 36 0" stroke="#7d4bab" stroke-width="3" fill="none" opacity=".7"/>
+        <ellipse cx="40" cy="32" rx="15" ry="13" fill="#f8f3c8" stroke="#2a1240" stroke-width="2"/><ellipse class="al-iris" cx="40" cy="32" rx="8" ry="9" fill="#ff5e3a"/><ellipse cx="40" cy="32" rx="2.2" ry="7.5" fill="#160a22"/><circle cx="36" cy="27" r="2.2" fill="#fff"/>
+        <path d="M26 60q14 14 28 0" fill="#160a22"/><path d="M27 61l3 5 3-4 3 5 3-5 3 5 3-5 3 4 3-5" fill="#fff" stroke="#fff" stroke-width=".6" stroke-linejoin="round"/>
+        <path class="al-arm" d="M62 52q14-2 18 8" stroke="#5b2d83" stroke-width="7" stroke-linecap="round" fill="none"/><path class="al-arm2" d="M18 52q-10 4-12 14" stroke="#5b2d83" stroke-width="7" stroke-linecap="round" fill="none"/></svg>`;
+      al.style.left = this.x + 'px'; al.style.top = this.y + 'px'; layer.append(al);
+      this.el.style.visibility = 'hidden'; this.hush();
+      al.animate([{ transform: 'translate(-50%,-100%) scale(.5,.2)', opacity: 0 }, { transform: 'translate(-50%,-100%) scale(1.15,1.1)', opacity: 1, offset: .6 }, { transform: 'translate(-50%,-100%) scale(1)' }], { duration: 420, easing: 'ease-out' });
+      await sleep(420);
+      // grab!
+      if (Sound.on) Sound.meow(v.pitch, 'yelp');
+      v.setPose('startle'); v.setFace('sorry'); v.say(pick(hooks.t('catHelp').split('|')), 'yelp', null, 1600);
+      const off = this.left ? -34 : 34;
+      // run for the nearer edge — not too fast, not slow — carrying her
+      const dir = this.x < innerWidth / 2 ? -1 : 1, start = this.x, end = dir < 0 ? -90 : innerWidth + 90, speed = .2;
+      al.classList.toggle('left', dir < 0); al.classList.add('run');
+      const caught = () => { if (rescued) return; rescued = true; };
+      al.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); caught(); });
+      let x = this.x, last = performance.now(), helpAt = performance.now() + 1800, dropped = false;
+      await new Promise(res => {
+        const step = now => {
+          if (!al.isConnected) return res();
+          const dt = Math.min(50, now - last); last = now;
+          if (!busy()) x += dir * dt * (rescued ? .5 : speed);
+          al.style.left = x + 'px';
+          if (!rescued) {
+            v.x = x - dir * 30; v.y = this.y - 30 - Math.abs(Math.sin(now / 90)) * 4; v.left = dir > 0; v.draw();
+            if (now > helpAt) { helpAt = now + 2200; v.say(pick(hooks.t('catHelp').split('|')), 'yelp', null, 1400); }
+          } else if (!dropped) {   // she drops, lands on her feet, and is very relieved
+            dropped = true; v.hush(); al.classList.add('scared'); if (Sound.on) Sound.growl(true);
+            (async () => { const y0 = this.y; const sy = v.y; for (let i = 1; i <= 8; i++) { v.y = sy + (y0 - sy) * (i / 8) ** 2; v.draw(); await sleep(22); }
+              v.setPose('sit'); v.setFace('happy'); v.hearts(3); await sleep(500); v.say(pick(hooks.t('catSaved').split('|')), 'any'); await sleep(1600); v.setFace(''); v.mode = null; })();
+          }
+          if ((dir < 0 && x < end) || (dir > 0 && x > end)) return res();
+          requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      });
+      void start; void off;
+    } finally {
+      al?.remove(); this.el.classList.remove('glitch');
+      kidnap = false; nextImp = Date.now() + rand(150000, 330000);
+      // the impostor is gone for good; so is the cat it carried off, unless she was rescued. New cats come to fill the gaps.
+      const gone = [this]; if (!rescued && v.mode === 'taken') gone.push(v);
+      for (const c of gone) { const i = cats.indexOf(c); if (i >= 0) cats.splice(i, 1); c.remove(); }
+      scheduleJoin();
+    }
+  }
   /* ---- tea party (4 or more cats): they gather round a little table, sip tea and tell jokes ---- */
   guests() {
-    if (partying || brawling || Date.now() - lastParty < 75000 || busy() || this.mode || this.sorry || mine(this) || fiddler === this) return null;
+    if (partying || brawling || kidnap || Date.now() - lastParty < 75000 || busy() || this.mode || this.sorry || mine(this) || fiddler === this) return null;
     const b = bounds(), ok = c => c !== this && c.alive && !c.mode && !c.hold && !c.sorry && !mine(c) && fiddler !== c && c.x > b.x0 - 4 && c.x < b.x1 + 4;
     const g = cats.filter(ok).slice(0, 5); return g.length >= 3 ? g : null;
   }
@@ -313,7 +391,7 @@ class Cat {
   }
   /* ---- cartoon brawl: two cats vanish into a rolling dust cloud, paws, legs, tails and tools flying out ---- */
   rival() {
-    if (brawling || partying || Date.now() - lastBrawl < 40000 || busy() || isLonely() || this.sorry || mine(this) || fiddler === this) return null;
+    if (brawling || partying || kidnap || Date.now() - lastBrawl < 40000 || busy() || isLonely() || this.sorry || mine(this) || fiddler === this) return null;
     const b = bounds(), ok = c => c !== this && c.alive && !c.mode && !c.hold && !c.sorry && !mine(c) && fiddler !== c && c.x > b.x0 && c.x < b.x1 && c.y > b.y0 - 20 && c.y < b.y1 + 20;
     const others = cats.filter(ok); if (!others.length) return null;
     return others.sort((a, c) => Math.hypot(a.x - this.x, a.y - this.y) - Math.hypot(c.x - this.x, c.y - this.y))[0];
@@ -585,6 +663,7 @@ class Cat {
         else if (wild && wildOf(this).length && Date.now() - lone.since > 55000 && Date.now() - lastRampage > 45000 && Math.random() < .55 && !busy()) await this.rampage();
         else if (wild && Math.random() < .6 && !busy()) await this.push(true);
         else if (wantsToFiddle() && (catControl()?.kind === 'three' || Math.random() < .6)) await this.fiddle();
+        else if (cats.length > 1 && Date.now() > nextImp && Math.random() < .35 && this.prey()) await this.impostor();
         else if (cats.length > 3 && Math.random() < .12 && this.guests()) await this.teaParty();
         else if (cats.length > 1 && Math.random() < .16 && this.rival()) await this.brawl();
         else if (r < .24) await this.wander();
@@ -772,6 +851,7 @@ export const Cats = {
   },
   sample() { Sound.ensure(); Sound.load()?.then(() => Sound.meow(1, 'meow1')); },
   act(name, i = 0) { const c = cats[i]; if (c) c._next = name; },   // testing hook: queued as the cat's next action
+  impostor(i = 0) { nextImp = 0; this.act('impostor', i); },                                      // testing hook
   rampage(i = 0) { lastRampage = 0; this.act('rampage', i); },                                       // testing hook
   party(i = 0) { lastParty = 0; this.act('teaParty', i); },                                         // testing hook
   fight(i = 0) { lastBrawl = 0; this.act('brawl', i); },                                              // testing hook
