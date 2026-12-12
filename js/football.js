@@ -14,7 +14,7 @@ const S = {
     goalTalk: ['What a strike!', 'Into the top corner!', 'The keeper never saw it coming!', 'Pure class!', 'Off the backside — it counts!'],
     superOn: 'Only one left… SUPER CAT MODE!', superBan: 'SUPER CAT!', superShot: ['A rocket!!', 'Super strike!', 'Unstoppable!'], superSave: 'SUPER SAVE!',
     cheer: ['Go team!!', 'You got this!', 'Pass it!', 'Shoot!!', 'Wooo!', 'Defence!!'], sneak: ['Hold on… isn\'t that the cat who got sent off?', 'Somebody has sneaked back onto the pitch…', 'Thirteen players? Count again…'],
-    caughtCheat: ['The referee spotted the sneaky one!', 'Caught you!', 'Back to the bench with you!'], outRef: ['OUT!', 'And stay there!', 'Bench. Now.'], cheatSorry: ['Worth a try…', 'I\'ll be back!', 'Mrrp… fine.'],
+    caughtCheat: ['The referee spotted the sneaky one!', 'Caught you!', 'Back to the bench with you!'], refMiss: ['Hmm?', 'All good here…', '*looks the other way*'], outRef: ['OUT!', 'And stay there!', 'Bench. Now.'], cheatSorry: ['Worth a try…', 'I\'ll be back!', 'Mrrp… fine.'],
     heist: ['The referee has taken the ball!!', 'Wait — the ref is running off with it!', 'Is that… allowed?!'], refMine: ['Mine now!', 'Catch me!', 'Hehe!'], refCaught: ['They got him! Ball back!', 'The referee has been tackled. By everyone.', 'Justice is served.'],
     fight: ['FIGHT! FIGHT!', 'Oh no, they\'re brawling!', 'Fur is flying!', 'Somebody call security!'], imp: 'THE REFEREE WAS THE IMPOSTOR!!', refSus: 'Wait… what is the referee doing?', newRef: 'A new referee runs on. Hopefully a real one.', impWin: 'The cats sent it packing!', impLose: 'It got away with a player…'
   },
@@ -26,7 +26,7 @@ const S = {
     goalTalk: ['يا لها من قذيفة!', 'في الزاوية العليا!', 'الحارس ما شافها!', 'هدف عالمي!', 'بالظهر… ومحسوب!'],
     superOn: 'بقى لاعب واحد… وضع القط الخارق!', superBan: 'القط الخارق!', superShot: ['صاروخ!!', 'تسديدة خارقة!', 'لا يمكن إيقافه!'], superSave: 'تصدٍّ خارق!',
     cheer: ['يلا يا فريق!!', 'تقدرون!', 'مرّر!', 'شوت!!', 'هيييه!', 'دفاع!!'], sneak: ['لحظة… مو هذا اللي طردوه؟', 'أحد تسلّل للملعب…', 'ثلاث عشر لاعب؟ عدّوا مرة ثانية…'],
-    caughtCheat: ['الحكم كشف المتسلّل!', 'مسكتك!', 'ارجع للدكة!'], outRef: ['برّا!', 'وابقَ هناك!', 'للدكة. هسه.'], cheatSorry: ['تستاهل المحاولة…', 'راجع!', 'مرررب… ماشي.'],
+    caughtCheat: ['الحكم كشف المتسلّل!', 'مسكتك!', 'ارجع للدكة!'], refMiss: ['هممم؟', 'كلشي تمام…', '*يباوع للجهة الثانية*'], outRef: ['برّا!', 'وابقَ هناك!', 'للدكة. هسه.'], cheatSorry: ['تستاهل المحاولة…', 'راجع!', 'مرررب… ماشي.'],
     heist: ['الحكم أخذ الكرة!!', 'لحظة — الحكم هارب بيها!', 'هذا مسموح؟!'], refMine: ['صارت لي!', 'امسكوني!', 'هيهي!'], refCaught: ['مسكوه! رجعت الكرة!', 'الحكم انضرب… من الكل.', 'العدالة تحققت.'],
     fight: ['عركة! عركة!', 'لا لا، تعاركوا!', 'الفرو يطير بالهوا!', 'نادوا الأمن!'], imp: 'الحكم كان هو الدخيل!!', refSus: 'لحظة… شنو يسوي الحكم؟', newRef: 'حكم جديد يدخل الملعب… إن شاء الله حقيقي.', impWin: 'القطط طردوه!', impLose: 'هرب ومعه لاعب…'
   }
@@ -287,7 +287,7 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
   const benchSpot = p => { const mates = P.filter(q => q.bench && q.team === p.team), k = Math.max(0, mates.indexOf(p)), side = k % 2 ? 1 : -1, n = Math.floor(k / 2);
     return { x: W / 2 + side * (GW / 2 + 16 + n * 22), y: p.team === 0 ? -14 : H + 16 }; };
   const sendOff = p => { p.off = true; p.bench = true; p.cheat = false; p.chase = false; p.face = 'sorry'; if (ball.owner === p) ball.owner = null; p.cheerAt = clock + rand(3000, 6000); setTimeout(() => { if (p.face === 'sorry') p.face = ''; }, 2500); };
-  let cheatAt = rand(15000, 30000);
+  let cheatAt = rand(8000, 16000);
   const kickOut = p => script(async () => {
     ref.busy = true; FX.whistle(3); say(pick(T.caughtCheat), 2400); if (ball.owner === p) ball.owner = null;
     await new Promise(res => { let last = performance.now(); const step = now => { if (closed || !p.el) return res(); const dt = Math.min(40, now - last); last = now; const dx = p.x - ref.x, dy = p.y - ref.y, d = Math.hypot(dx, dy); if (d < 14 * u + 4) return res(); ref.x += dx / d * .17 * u * dt; ref.y += dy / d * .17 * u * dt; ref.left = dx < 0; ref.pose = 'run'; draw(ref); requestAnimationFrame(step); }; requestAnimationFrame(step); });
@@ -310,11 +310,14 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
     }
     // a benched cat sneaks back on…
     if (clock > cheatAt && phase === 'play' && !busyScript) {
-      cheatAt = clock + rand(15000, 30000);
-      const b = P.filter(p => p.bench && p.el); if (b.length) { const p = pick(b); p.bench = false; p.off = false; p.cheat = true; p.face = ''; p.noticeAt = clock + rand(4000, 11000); bubble(p, '🤫', 1500); say(pick(T.sneak), 2600); }
+      cheatAt = clock + rand(6000, 14000);
+      const b = P.filter(p => p.bench && p.el); if (b.length) { const p = pick(b); p.bench = false; p.off = false; p.cheat = true; p.face = ''; p.noticeAt = clock + rand(12000, 26000); p.misses = 0; bubble(p, '🤫', 1500); say(pick(T.sneak), 2600); }
     }
     // …until the referee notices
-    for (const p of P) if (p.cheat && p.el && clock > p.noticeAt && phase === 'play' && !busyScript && !ref.gone && !ref.busy) { p.cheat = false; kickOut(p); break; }
+    for (const p of P) if (p.cheat && p.el && clock > p.noticeAt && phase === 'play' && !busyScript && !ref.gone && !ref.busy) {
+      if (p.misses < 2 && Math.random() < .55) { p.misses++; p.noticeAt = clock + rand(8000, 15000); bubble(ref, pick(T.refMiss), 1400); continue; }   // he looks right at them… and misses it (never more than twice)
+      p.cheat = false; kickOut(p); break;
+    }
   };
   // the referee steals the ball and runs off with it; everyone chases, some cut him off; when caught: a brawl
   let heistAt = window.__fbHeist || rand(20000, 45000);   // __fbHeist: testing only
