@@ -209,16 +209,18 @@
 /* the impostor */
 .cat.glitch svg{animation:imGlitch .09s steps(2) infinite;filter:hue-rotate(200deg) saturate(1.6)}
 @keyframes imGlitch{0%{transform:translate(-2px,0) skewX(6deg)}100%{transform:translate(2px,-1px) skewX(-6deg)}}
-.alien{position:absolute;z-index:40;pointer-events:auto;width:64px;height:80px;transform:translate(-50%,-100%);cursor:pointer;touch-action:none}
-.alien svg{width:100%;height:100%;display:block;filter:drop-shadow(0 4px 6px rgba(0,0,0,.35))}
+.alien{position:absolute;z-index:40;pointer-events:auto;width:108px;height:100px;transform:translate(-50%,-100%);cursor:pointer;touch-action:none}
+.alien svg{width:100%;height:100%;display:block;filter:drop-shadow(0 0 5px rgba(255,46,110,.85)) drop-shadow(0 0 12px rgba(255,46,110,.45));animation:alFloat 1.1s ease-in-out infinite alternate}
 .alien.left svg{transform:scaleX(-1)}
-.alien.run svg{animation:alBob .24s ease-in-out infinite alternate}
-.alien.run .lg1{animation:alLeg .24s linear infinite alternate;transform-origin:30px 84px}
-.alien.run .lg2{animation:alLeg .24s linear infinite alternate-reverse;transform-origin:50px 84px}
-.alien.scared .al-iris{fill:#ffd23f}
-.alien.scared svg{animation:alBob .12s ease-in-out infinite alternate}
-@keyframes alBob{from{translate:0 0}to{translate:0 -4px}}
-@keyframes alLeg{from{rotate:-25deg}to{rotate:25deg}}
-@media (prefers-reduced-motion: reduce){.cat.glitch svg,.alien.run svg,.alien.run .lg1,.alien.run .lg2{animation:none}}
+.alien .al-body{animation:alFlicker .18s steps(2) infinite}
+.alien .al-arm,.alien .al-arm2{animation:alHand .5s ease-in-out infinite alternate}
+.alien .al-arm2{animation-delay:-.25s}
+.alien.run svg{animation:alFloat .25s ease-in-out infinite alternate}
+.alien.scared .al-iris{fill:#fff}
+.alien.scared svg{animation:alFloat .1s ease-in-out infinite alternate;filter:drop-shadow(0 0 8px #fff) drop-shadow(0 0 14px rgba(255,46,110,.6))}
+@keyframes alFloat{from{translate:0 0}to{translate:0 -6px}}
+@keyframes alFlicker{0%{transform:none}100%{transform:scale(1.015,.99)}}
+@keyframes alHand{from{translate:0 2px}to{translate:0 -4px}}
+@media (prefers-reduced-motion: reduce){.cat.glitch svg,.alien svg,.alien .al-body,.alien .al-arm,.alien .al-arm2{animation:none}}
 .tear{position:absolute;z-index:39;pointer-events:none;width:5px;height:7px;margin-left:-2.5px;border-radius:50% 50% 50% 50% / 60% 60% 40% 40%;background:#7cc8f5;box-shadow:inset -1px -1px 0 rgba(0,60,120,.3);animation:tearFall .9s ease-in forwards}
 @keyframes tearFall{from{transform:translateY(0) scale(.6);opacity:1}to{transform:translateY(26px) scale(1);opacity:0}}

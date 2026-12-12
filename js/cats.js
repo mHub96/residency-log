@@ -285,13 +285,16 @@ class Cat {
       // the disguise glitches… and comes off
       this.el.classList.add('glitch'); if (Sound.on) Sound.growl(); await sleep(750);
       al = document.createElement('div'); al.className = 'alien' + (this.left ? ' left' : '');
-      al.innerHTML = `<svg viewBox="0 0 80 100"><g class="al-legs"><path class="lg1" d="M30 84q-3 10-9 12" stroke="#3b1f55" stroke-width="7" stroke-linecap="round" fill="none"/><path class="lg2" d="M50 84q3 10 9 12" stroke="#3b1f55" stroke-width="7" stroke-linecap="round" fill="none"/></g>
-        <path d="M40 6C22 6 14 26 14 48c0 22 8 38 26 38s26-16 26-38C66 26 58 6 40 6z" fill="#5b2d83" stroke="#2a1240" stroke-width="2.4"/>
-        <path d="M24 14l-6-10 12 6M56 14l6-10-12 6" fill="#5b2d83" stroke="#2a1240" stroke-width="2" stroke-linejoin="round"/>
-        <path d="M22 50c6 4 30 4 36 0" stroke="#7d4bab" stroke-width="3" fill="none" opacity=".7"/>
-        <ellipse cx="40" cy="32" rx="15" ry="13" fill="#f8f3c8" stroke="#2a1240" stroke-width="2"/><ellipse class="al-iris" cx="40" cy="32" rx="8" ry="9" fill="#ff5e3a"/><ellipse cx="40" cy="32" rx="2.2" ry="7.5" fill="#160a22"/><circle cx="36" cy="27" r="2.2" fill="#fff"/>
-        <path d="M26 60q14 14 28 0" fill="#160a22"/><path d="M27 61l3 5 3-4 3 5 3-5 3 5 3-5 3 4 3-5" fill="#fff" stroke="#fff" stroke-width=".6" stroke-linejoin="round"/>
-        <path class="al-arm" d="M62 52q14-2 18 8" stroke="#5b2d83" stroke-width="7" stroke-linecap="round" fill="none"/><path class="al-arm2" d="M18 52q-10 4-12 14" stroke="#5b2d83" stroke-width="7" stroke-linecap="round" fill="none"/></svg>`;
+      al.innerHTML = `<svg viewBox="0 0 120 110" overflow="visible">
+        <g class="al-body"><path d="M60 6C48 18 34 30 30 46c-3 12-2 24 2 34l-6 8 9-2-2 12 8-9 2 11 6-10 5 12 4-12 5 12 4-11 6 10 2-12 8 9-2-12 9 2-6-8c4-10 5-22 2-34C86 30 72 18 60 6z" fill="#0b0609"/>
+          <path d="M34 34l-10-8 6 12-12-2 13 8M86 34l10-8-6 12 12-2-13 8M48 14l-6-10 2 12M72 14l6-10-2 12" stroke="#0b0609" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <path d="M57 22l3-10 3 10-1 20h-4z" fill="#ff2e6e"/><path d="M59 33l1-3 1 3-1 3z" fill="#0b0609"/>
+          <path d="M32 50l5-6h46l5 6-7 14H39z" fill="#ff2e6e" stroke="#7a0f33" stroke-width="2"/><path d="M38 50h44" stroke="#ffd0de" stroke-width="1.6" opacity=".55"/>
+          <path class="al-iris" d="M43 70l5 7-5 7-3-7z" fill="#ff2e6e"/><path class="al-iris" d="M77 70l3 7-3 7-5-7z" fill="#ff2e6e"/>
+          <circle cx="44" cy="74" r="1.2" fill="#fff"/><circle cx="76" cy="74" r="1.2" fill="#fff"/>
+          <path d="M22 18l6 6-8-2zM98 14l-5 7 8-3z" fill="#0b0609"/></g>
+        <g class="al-arm2"><path d="M4 58l8-8 10 2 4 10-2 14-6 6-2-6-4 4-1-7-6 3 3-8-5-2 5-4z" fill="#0b0609"/><ellipse cx="14" cy="62" rx="3" ry="5" fill="#ff2e6e"/></g>
+        <g class="al-arm"><path d="M116 58l-8-8-10 2-4 10 2 14 6 6 2-6 4 4 1-7 6 3-3-8 5-2-5-4z" fill="#0b0609"/><ellipse cx="106" cy="62" rx="3" ry="5" fill="#ff2e6e"/></g></svg>`;
       al.style.left = this.x + 'px'; al.style.top = this.y + 'px'; layer.append(al);
       this.el.style.visibility = 'hidden'; this.hush();
       al.animate([{ transform: 'translate(-50%,-100%) scale(.5,.2)', opacity: 0 }, { transform: 'translate(-50%,-100%) scale(1.15,1.1)', opacity: 1, offset: .6 }, { transform: 'translate(-50%,-100%) scale(1)' }], { duration: 420, easing: 'ease-out' });
