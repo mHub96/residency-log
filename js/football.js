@@ -338,10 +338,30 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
       chasers.forEach(c => { c.pose = 'startle'; draw(c); });
       const step = now => {
         if (closed) return res(); const dt = Math.min(40, now - last); last = now;
-        // the referee: heads for the open space farthest from the cats (a bit faster than them, until he tires)
-        if (!tgt || now > ret || Math.hypot(tgt.x - ref.x, tgt.y - ref.y) < 10) { let best = null, bd = -1; for (let i = 0; i < 10; i++) { const q = { x: rand(14, W - 14), y: rand(14, H - 14) }; const dd = Math.min(...chasers.map(c => Math.hypot(c.x - q.x, c.y - q.y))) - Math.hypot(q.x - ref.x, q.y - ref.y) * .25; if (dd > bd) { bd = dd; best = q; } } tgt = best; ret = now + rand(600, 1100); }
-        const sp = now > tired ? RS * .55 : RS, dx = tgt.x - ref.x, dy = tgt.y - ref.y, d = Math.hypot(dx, dy) || 1;
-        rv = { x: dx / d * sp, y: dy / d * sp }; ref.x += rv.x * dt; ref.y += rv.y * dt; ref.left = dx < 0; ref.pose = 'run'; draw(ref);
+        // the referee plans his escape: every few frames he tries 24 directions, looks ~0.9 s ahead along each,
+        // predicts where every chaser will be (they run at him, the cutters aim ahead of him), and takes the path that
+        // keeps him farthest from all of them — never through them, never into a corner — preferring to keep his line.
+        const sp = now > tired ? RS * .55 : RS;
+        if (!tgt || now > ret) {
+          const live = chasers.filter(active); let best = null, bs = -Infinity;
+          for (let k = 0; k < 24; k++) {
+            const a = k / 24 * Math.PI * 2, ux = Math.cos(a), uy = Math.sin(a); let worst = Infinity, wall = 0;
+            for (let st = 1; st <= 6; st++) {
+              const t = st * 150, px = ref.x + ux * sp * t, py = ref.y + uy * sp * t;
+              const edge = Math.min(px, W - px, py, H - py); if (edge < 0) { worst = -1e9; break; } if (edge < 36 * u) wall += (36 * u - edge) * 1.6;
+              for (const c of live) {   // where will this cat be at time t?
+                const ax = c.icpt ? px : ref.x, ay = c.icpt ? py : ref.y, cdx = ax - c.x, cdy = ay - c.y, cd = Math.hypot(cdx, cdy) || 1, mv = Math.min(cd, c.sp * 1.05 * t);
+                worst = Math.min(worst, Math.hypot(px - (c.x + cdx / cd * mv), py - (c.y + cdy / cd * mv)));
+              }
+            }
+            const keep = tgt ? (ux * tgt.ux + uy * tgt.uy) * 10 : 0;   // smooth runs, no zig-zag dithering
+            const score = worst - wall + keep + rand(0, 4);
+            if (score > bs) { bs = score; best = { ux, uy }; }
+          }
+          tgt = best || { ux: 1, uy: 0 }; ret = now + 140;
+        }
+        rv = { x: tgt.ux * sp, y: tgt.uy * sp };
+        ref.x = Math.max(6, Math.min(W - 6, ref.x + rv.x * dt)); ref.y = Math.max(6, Math.min(H - 6, ref.y + rv.y * dt)); ref.left = rv.x < 0; ref.pose = 'run'; draw(ref);
         ball.x = ref.x + (ref.left ? -7 : 7) * u; ball.y = ref.y + 2; ball.z = 0; ball.spin += 6; drawBall();
         if (now < shock) { requestAnimationFrame(step); return; }
         for (const c of chasers) {
