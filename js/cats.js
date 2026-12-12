@@ -299,33 +299,86 @@ class Cat {
       // grab!
       if (Sound.on) Sound.meow(v.pitch, 'yelp');
       v.setPose('startle'); v.setFace('sorry'); v.say(pick(hooks.t('catHelp').split('|')), 'yelp', null, 1600);
-      const off = this.left ? -34 : 34;
-      // run for the nearer edge — not too fast, not slow — carrying her
-      const dir = this.x < innerWidth / 2 ? -1 : 1, start = this.x, end = dir < 0 ? -90 : innerWidth + 90, speed = .2;
-      al.classList.toggle('left', dir < 0); al.classList.add('run');
-      const caught = () => { if (rescued) return; rescued = true; };
-      al.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); caught(); });
-      let x = this.x, last = performance.now(), helpAt = performance.now() + 1800, dropped = false;
-      await new Promise(res => {
+      al.classList.add('run');
+      al.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); rescued = true; });
+      const A = { x: this.x, y: this.y }, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const carry = (now, vx) => { v.x = A.x - Math.sign(vx || 1) * 30; v.y = A.y - 30 - Math.abs(Math.sin(now / 90)) * 4; v.left = vx > 0; v.draw(); };
+      const drop = async () => {   // she drops, lands on her feet, and is very relieved
+        v.hush(); const y0 = A.y, sy = v.y; for (let i = 1; i <= 8; i++) { v.y = sy + (y0 - sy) * (i / 8) ** 2; v.draw(); await sleep(22); }
+        v.setPose('sit'); v.setFace('happy'); v.hearts(3); await sleep(500); v.say(pick(hooks.t('catSaved').split('|')), 'any'); await sleep(1600); v.setFace(''); v.mode = null;
+      };
+      // runs on its own little feet; returns when it reaches the point, leaves the screen, gets tapped, or a chaser catches it
+      const edgeX = () => A.x < innerWidth / 2 ? -90 : innerWidth + 90;
+      const gone = () => A.x < -80 || A.x > innerWidth + 80;
+      // everyone else gives chase
+      const chasers = cats.filter(c => c !== this && c !== v && c.alive && !c.sorry && fiddler !== c && c.mode !== 'away' && c.mode !== 'party' && c.mode !== 'fight');
+      chasers.forEach(c => { c.interrupt(); c.hush(); c.mode = 'chase'; c.setFace('mad'); c.setPose('run'); c.spd = window.__chaseSpd || rand(.17, .235); });
+      if (chasers.length) setTimeout(() => chasers[0].alive && chasers[0].say(pick(hooks.t('catChase').split('|')), 'yelp'), 300);
+      let outcome = await new Promise(res => {
+        let last = performance.now(), helpAt = last + 1800, tgt = null, retarget = 0, fleeing = !chasers.length;
+        const chaseEnd = last + rand(6500, 10000), b0 = bounds();
+        const pickTgt = () => {   // the spot farthest from the cats chasing it
+          let best = null, bd = -1;
+          for (let i = 0; i < 8; i++) { const p = { x: rand(b0.x0 + 10, b0.x1 - 10), y: rand(b0.y0 + 60, b0.y1) }; const d = Math.min(...chasers.map(c => Math.hypot(c.x - p.x, c.y - p.y))); if (d > bd) { bd = d; best = p; } }
+          return best;
+        };
         const step = now => {
-          if (!al.isConnected) return res();
-          const dt = Math.min(50, now - last); last = now;
-          if (!busy()) x += dir * dt * (rescued ? .5 : speed);
-          al.style.left = x + 'px';
-          if (!rescued) {
-            v.x = x - dir * 30; v.y = this.y - 30 - Math.abs(Math.sin(now / 90)) * 4; v.left = dir > 0; v.draw();
-            if (now > helpAt) { helpAt = now + 2200; v.say(pick(hooks.t('catHelp').split('|')), 'yelp', null, 1400); }
-          } else if (!dropped) {   // she drops, lands on her feet, and is very relieved
-            dropped = true; v.hush(); al.classList.add('scared'); if (Sound.on) Sound.growl(true);
-            (async () => { const y0 = this.y; const sy = v.y; for (let i = 1; i <= 8; i++) { v.y = sy + (y0 - sy) * (i / 8) ** 2; v.draw(); await sleep(22); }
-              v.setPose('sit'); v.setFace('happy'); v.hearts(3); await sleep(500); v.say(pick(hooks.t('catSaved').split('|')), 'any'); await sleep(1600); v.setFace(''); v.mode = null; })();
+          if (!al.isConnected || !this.alive) return res('gone');
+          const dt = busy() ? 0 : Math.min(50, now - last); last = now;
+          if (rescued) return res('tapped');
+          if (!fleeing && now > chaseEnd) fleeing = true;
+          let gx, gy, sp;
+          if (fleeing) { gx = edgeX(); gy = A.y; sp = .24; }
+          else { if (!tgt || now > retarget || Math.hypot(tgt.x - A.x, tgt.y - A.y) < 12) { tgt = pickTgt(); retarget = now + rand(800, 1300); } gx = tgt.x; gy = tgt.y; sp = .21; }
+          const dx = gx - A.x, dy = gy - A.y, dd = Math.hypot(dx, dy) || 1, vx = dx / dd;
+          A.x += vx * sp * dt; A.y += dy / dd * sp * dt;
+          al.style.left = A.x + 'px'; al.style.top = A.y + 'px'; al.classList.toggle('left', vx < 0);
+          carry(now, vx);
+          if (now > helpAt) { helpAt = now + 2300; v.say(pick(hooks.t('catHelp').split('|')), 'yelp', null, 1400); }
+          for (const c of chasers) {
+            if (!c.alive) continue;
+            const cx = A.x - c.x, cy = A.y - c.y, cd = Math.hypot(cx, cy) || 1;
+            if (cd < 32) return res('caught');
+            c.x += cx / cd * c.spd * dt; c.y += cy / cd * c.spd * dt; c.left = cx < 0; c.draw();
           }
-          if ((dir < 0 && x < end) || (dir > 0 && x > end)) return res();
+          if (fleeing && gone()) return res('gone');
           requestAnimationFrame(step);
         };
         requestAnimationFrame(step);
       });
-      void start; void off;
+      const calm = () => chasers.forEach(c => { if (c.face === 'mad') c.setFace(''); c.setPose('sit'); });
+      const runOff = async (speed, withHer) => {   // straight for the nearest edge
+        al.classList.remove('scared'); al.classList.add('run'); const tx = edgeX(); al.classList.toggle('left', tx < A.x);
+        let last = performance.now();
+        await new Promise(res => { const step = now => { if (!al.isConnected) return res(); const dt = busy() ? 0 : Math.min(50, now - last); last = now; A.x += Math.sign(tx - A.x) * speed * dt; al.style.left = A.x + 'px'; if (withHer) carry(now, tx - A.x); if (gone()) return res(); requestAnimationFrame(step); }; requestAnimationFrame(step); });
+      };
+      if (outcome === 'tapped') { al.classList.add('scared'); if (Sound.on) Sound.growl(true); drop(); calm(); await runOff(.5, false); }
+      else if (outcome === 'caught') {
+        // the fight: real cats on one side, the impostor on the other
+        const team = chasers.filter(c => c.alive), win = team.length + 1 > 4;   // more than 4 cats (counting the one it grabbed) beat it
+        [al, v.el, ...team.map(c => c.el)].forEach(e => { e.style.visibility = 'hidden'; }); v.hush(); team.forEach(c => c.hush());
+        await dustUp(A.x, A.y - 30, [...team.map(c => c.v), { body: '#5b2d83', dark: '#2a1240', light: '#7d4bab' }], [v, ...team]);
+        team.forEach((c, i) => { const ang = i / Math.max(1, team.length) * Math.PI * 2; c.x = A.x + Math.cos(ang) * 70; c.y = Math.max(bounds().y0 + 40, Math.min(bounds().y1, A.y + Math.sin(ang) * 30)); c.left = c.x > A.x; c.draw(); c.el.style.visibility = ''; });
+        calm();
+        if (win) {   // they win: the impostor is sent flying, she is free
+          rescued = true; v.x = A.x; v.y = A.y; v.draw(); v.el.style.visibility = ''; al.style.visibility = ''; al.classList.add('scared');
+          if (Sound.on) Sound.growl(true);
+          const fx_ = (A.x < innerWidth / 2 ? -1 : 1) * innerWidth * .8;
+          al.animate([{ translate: '0 0', rotate: '0deg' }, { translate: `${fx_ * .5}px -${innerHeight * .5}px`, rotate: '540deg', offset: .6 }, { translate: `${fx_}px -${innerHeight}px`, rotate: '900deg' }], { duration: reduced ? 600 : 1100, easing: 'cubic-bezier(.2,.7,.4,1)', fill: 'forwards' });
+          v.setPose('sit'); v.setFace('happy'); v.hearts(4);
+          team.forEach((c, i) => setTimeout(() => { if (!c.alive) return; c.setFace('happy'); c.say(pick(hooks.t('catCheer').split('|')), 'any', null, 1600); if (!reduced) c.el.animate([{ translate: '0 0' }, { translate: '0 -10px' }, { translate: '0 0' }], { duration: 420 }); }, 200 + i * 180));
+          await sleep(900); v.say(pick(hooks.t('catSaved').split('|')), 'any'); await sleep(1800);
+          team.forEach(c => c.face === 'happy' && c.setFace('')); v.setFace(''); v.mode = null;
+        } else {   // it wins: off it goes with her, and the others are heartbroken
+          v.el.style.visibility = ''; al.style.visibility = ''; team.forEach(c => dizzy(c));
+          v.say(pick(hooks.t('catHelp').split('|')), 'yelp', null, 1400);
+          await runOff(.3, true);
+          for (const [i, c] of team.entries()) { if (!c.alive) continue; c.setPose('sit'); c.setFace('sorry'); cry(c); setTimeout(() => c.alive && c.say(pick(hooks.t('catCry').split('|')), 'mew', null, 2600), 300 + i * 700); }
+          await sleep(4200 + team.length * 400); team.forEach(c => { if (c.face === 'sorry') c.setFace(''); });
+        }
+      }
+      else { calm(); if (chasers.length) for (const [i, c] of chasers.entries()) { if (!c.alive) continue; c.setFace('sorry'); cry(c); setTimeout(() => c.alive && c.say(pick(hooks.t('catCry').split('|')), 'mew', null, 2600), 300 + i * 700); } if (chasers.length) { await sleep(4200 + chasers.length * 400); chasers.forEach(c => c.face === 'sorry' && c.setFace('')); } }
+      chasers.forEach(c => { if (c.mode === 'chase') c.mode = null; c.el.style.visibility = ''; });
     } finally {
       al?.remove(); this.el.classList.remove('glitch');
       kidnap = false; nextImp = Date.now() + rand(150000, 330000);
@@ -813,6 +866,12 @@ function nextJoke() {
     d = { order, pos: 0 };
   }
   const j = list[d.order[d.pos++]]; try { localStorage.setItem(key, JSON.stringify(d)); } catch {} return j;
+}
+function cry(cat) {   // two little streams of tears for a lost friend
+  for (let i = 0; i < 10; i++) setTimeout(() => {
+    if (!cat.alive) return; const t = document.createElement('i'); t.className = 'tear';
+    t.style.left = (cat.x + (cat.left ? -12 : 12) + rand(-5, 5)) + 'px'; t.style.top = (cat.y - FEET + 22) + 'px'; layer.append(t); setTimeout(() => t.remove(), 900);
+  }, i * 380);
 }
 function dizzy(cat) {
   const d = document.createElement('div'); d.className = 'dizzy'; d.innerHTML = '<span>★</span><span>★</span><span>★</span>';
