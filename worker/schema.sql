@@ -26,3 +26,9 @@ CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, user_id TEXT NO
 CREATE INDEX IF NOT EXISTS push_user ON push_subs(user_id);
 CREATE TABLE IF NOT EXISTS notifications (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT, data TEXT, created INTEGER NOT NULL, shown INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS notif_user ON notifications(user_id, created);
+
+-- Cloud copies of images (v2.7): bytes live in five image databases (IMG1…IMG5, table blobs); this table says where.
+CREATE TABLE IF NOT EXISTS cloud (file_id TEXT PRIMARY KEY, shard INTEGER NOT NULL, size INTEGER NOT NULL, parts INTEGER NOT NULL, type TEXT, created INTEGER NOT NULL);
+INSERT OR IGNORE INTO counter VALUES ('full_since', 0);
+-- in each image database:
+-- CREATE TABLE IF NOT EXISTS blobs (id TEXT NOT NULL, part INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (id, part));

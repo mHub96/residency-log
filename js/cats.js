@@ -140,6 +140,18 @@ const Sound = {
     s.connect(bp).connect(g).connect(this.master); s.start(t);
     [1318, 1760, 2093, 2637].forEach((f, i) => { const o = c.createOscillator(), og = c.createGain(), tt = t + .55 + i * .07; o.type = 'sine'; o.frequency.value = f; og.gain.setValueAtTime(.0001, tt); og.gain.exponentialRampToValueAtTime(.035, tt + .02); og.gain.exponentialRampToValueAtTime(.0001, tt + .5); o.connect(og).connect(this.master); o.start(tt); o.stop(tt + .52); });
   },
+  gun() { // a short cartoon "rat-a-tat": bright crack + low punch
+    const c = this.ensure(); if (!c) return; const t = c.currentTime;
+    const s = this.noise(.09), hp = c.createBiquadFilter(), g = c.createGain(); hp.type = 'bandpass'; hp.frequency.value = rand(1400, 2200); hp.Q.value = .7;
+    g.gain.setValueAtTime(.22, t); g.gain.exponentialRampToValueAtTime(.001, t + .08); s.connect(hp).connect(g).connect(this.master); s.start(t);
+    const o = c.createOscillator(), og = c.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(45, t + .09);
+    og.gain.setValueAtTime(.2, t); og.gain.exponentialRampToValueAtTime(.001, t + .1); o.connect(og).connect(this.master); o.start(t); o.stop(t + .11);
+  },
+  glass() { // tinkle of cracking glass
+    const c = this.ensure(); if (!c) return; const t = c.currentTime;
+    const s = this.noise(.35), hp = c.createBiquadFilter(), g = c.createGain(); hp.type = 'highpass'; hp.frequency.value = 3500; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .35); s.connect(hp).connect(g).connect(this.master); s.start(t);
+    for (let i = 0; i < 5; i++) { const o = c.createOscillator(), og = c.createGain(), tt = t + .03 + i * rand(.02, .06); o.type = 'sine'; o.frequency.value = rand(3000, 6500); og.gain.setValueAtTime(.0001, tt); og.gain.exponentialRampToValueAtTime(.03, tt + .005); og.gain.exponentialRampToValueAtTime(.0001, tt + .25); o.connect(og).connect(this.master); o.start(tt); o.stop(tt + .26); }
+  },
   thud() { const c = this.ensure(); if (!c) return; const t = c.currentTime + .05, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(50, t + .25); g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + .3); o.connect(g).connect(this.master); o.start(t); o.stop(t + .32); }
 };
 
@@ -153,6 +165,8 @@ const isLonely = () => enabled && maxCats === 1 && cats.length === 1;
 const onSettings = () => { const v = document.querySelector('#vMore'); return !!v && !v.hidden; };
 const drop = k => { fallen = fallen.filter(x => x !== k); };
 const isFallen = el => fallen.some(k => k.el === el || k.el.contains(el) || el.contains(k.el));
+let lastRampage = 0, partying = false, lastParty = Date.now() - 45000;
+let brawling = false, lastBrawl = Date.now() - 25000;   // fights: one at a time, at least 40 s apart
 let fiddler = null, lastFiddle = 0, minusLessons = 0;   // settings mischief: who is pressing, when, and how often '−' cost a friend
 let fx = null, layer = null, cats = [], hooks = { t: k => k, playIcon: () => {} }, fallen = [], marks = [], maxCats = 0, joinTimer = null, enabled = false;
 const busy = () => document.hidden || !!document.querySelector('.sheet.on, .dlg') || !document.querySelector('#viewer')?.classList.contains('hide');
@@ -208,6 +222,7 @@ class Cat {
   async moveTo(tx, ty, { run = false, jumpOK = true, force = false } = {}) {
     if (!this.alive) return; const tk = this.tok;
     const dx = tx - this.x, dy = ty - this.y, dist = Math.hypot(dx, dy); if (dist < 2) return;
+    this.hush();   // a speech bubble never stays behind when she walks off
     if (Math.abs(dx) > 2) this.left = dx < 0;
     const jump = jumpOK && Math.abs(dy) > 40;
     if (jump) { this.setPose('crouch'); await sleep(run ? 120 : 380); this.setPose('jump'); } else this.setPose(run ? 'run' : 'walk');
@@ -227,10 +242,10 @@ class Cat {
     if (jump) { this.setPose('crouch'); await sleep(120); }
     this.setPose('sit');
   }
-  say(text, kind = 'any', action) {
-    const b = document.createElement('div'); b.className = 'meow' + (action ? ' plea' : ''); b.textContent = text;
+  say(text, kind = 'any', action, long) {
+    const b = document.createElement('div'); b.className = 'meow' + (action ? ' plea' : '') + (long ? ' long' : ''); b.textContent = text;
     if (action) { const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = action.label; btn.onclick = e => { e.stopPropagation(); b.remove(); action.run(); }; b.append(btn); }
-    b.style.visibility = 'hidden'; layer.append(b);
+    b.style.visibility = 'hidden'; layer.append(b); (this.bubbles ||= new Set()).add(b);
     // measure, then sit fully above the cat's head (or below her when there's no room above), tail pointing at her
     const w = b.offsetWidth, h = b.offsetHeight, head = this.y - FEET, topLimit = scrollY + 64;
     const left = Math.max(scrollX + 6, Math.min(scrollX + innerWidth - w - 6, this.x - Math.min(28, w / 2)));
@@ -238,10 +253,157 @@ class Cat {
     b.style.left = left + 'px'; b.style.top = (below ? this.y + 8 : head - h - 10) + 'px';
     b.style.setProperty('--ax', Math.max(10, Math.min(w - 22, this.x - left - 6)) + 'px'); if (below) b.classList.add('below');
     b.style.visibility = '';
-    const life = action ? 6500 : 1750;
-    setTimeout(() => b.classList.add('bye'), life - 320); setTimeout(() => b.remove(), life);
+    const life = action ? 6500 : long || 1750;
+    setTimeout(() => b.classList.add('bye'), life - 320); setTimeout(() => { b.remove(); this.bubbles?.delete(b); }, life);
     try { if (Sound.on) Sound.meow(this.pitch, kind === 'meow1' || kind === 'meow2' ? 'any' : kind, this.voice); } catch {}
   }
+  /* ---- tea party (4 or more cats): they gather round a little table, sip tea and tell jokes ---- */
+  guests() {
+    if (partying || brawling || Date.now() - lastParty < 75000 || busy() || this.mode || this.sorry || mine(this) || fiddler === this) return null;
+    const b = bounds(), ok = c => c !== this && c.alive && !c.mode && !c.hold && !c.sorry && !mine(c) && fiddler !== c && c.x > b.x0 - 4 && c.x < b.x1 + 4;
+    const g = cats.filter(ok).slice(0, 5); return g.length >= 3 ? g : null;
+  }
+  async teaParty() {
+    const guests = this.guests(); if (!guests) return;
+    const all = [this, ...guests], seats = all.length, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    partying = true; lastParty = Date.now();
+    all.forEach(c => { c.mode = 'party'; if (c !== this) { c.interrupt(); c.hush(); } });
+    const b = bounds(), tx = Math.max(b.x0 + 60, Math.min(b.x1 - 60, (b.x0 + b.x1) / 2 + rand(-30, 30))), ty = Math.max(b.y0 + 90, b.y1 - rand(60, 160));
+    const tb = document.createElement('div'); tb.className = 'teatable'; tb.style.left = tx + 'px'; tb.style.top = ty + 'px';
+    tb.innerHTML = `<svg viewBox="0 0 120 72"><ellipse cx="60" cy="69" rx="40" ry="3" fill="rgba(0,0,0,.18)"/><rect x="56" y="34" width="8" height="34" rx="3" fill="#8a5a2b"/><rect x="42" y="64" width="36" height="5" rx="2.5" fill="#6b4422"/><ellipse cx="60" cy="34" rx="52" ry="9" fill="#fff" stroke="#d6cbbb" stroke-width="1.2"/><path d="M8 34q4 12 12 9t12 4 12-4 12 5 12-5 12 4 12-4 12 5q6-4 6-14" fill="#fff" stroke="#d6cbbb" stroke-width="1.2"/><path d="M16 38q6 5 12 3M46 42q6 4 12 1M76 41q6 4 12 1" stroke="#f1b8c4" stroke-width="2" fill="none"/>
+      <g transform="translate(44 6)"><path d="M4 24q-2-14 12-16 14 2 12 16z" fill="#7cc4c4" stroke="#3f7e7e" stroke-width="1.2"/><path d="M28 14q8 0 8 8" stroke="#3f7e7e" stroke-width="2.4" fill="none"/><path d="M4 16q-8-2-9 4" stroke="#3f7e7e" stroke-width="2.4" fill="none"/><circle cx="16" cy="6" r="2.6" fill="#3f7e7e"/><path d="M8 18h16" stroke="#fff" stroke-width="1.6" opacity=".7"/></g>
+      <g transform="translate(14 21)"><ellipse cx="10" cy="11" rx="11" ry="3" fill="#eee"/><circle cx="5" cy="8" r="3.4" fill="#c98a4b"/><circle cx="11" cy="7" r="3.4" fill="#d9a066"/><circle cx="16" cy="8.5" r="3.4" fill="#c98a4b"/></g></svg><i class="steam"></i><i class="steam s2"></i>`;
+    layer.append(tb); tb.animate([{ opacity: 0, transform: 'translate(-50%,-100%) scale(.6)' }, { opacity: 1, transform: 'translate(-50%,-100%) scale(1)' }], { duration: 380, easing: 'cubic-bezier(.3,1.4,.5,1)' });
+    const cups = [];
+    try {
+      // seats: alternate left and right of the table, nearest first
+      const spots = all.map((_, i) => { const side = i % 2 ? 1 : -1, k = Math.floor(i / 2); return { x: tx + side * (82 + k * 62), y: ty + (k % 2 ? 10 : 0), faceLeft: side > 0 }; })
+        .map(p => ({ ...p, x: Math.max(b.x0, Math.min(b.x1, p.x)) }));
+      const order = [...all].sort((a, c) => a.x - c.x), sorted = [...spots].sort((a, c) => a.x - c.x);
+      await Promise.all(order.map((c, i) => c.moveTo(sorted[i].x, sorted[i].y, { jumpOK: false, force: true }).then(() => { c.seat = sorted[i]; })));
+      all.forEach(c => { c.left = c.seat?.faceLeft ?? c.x > tx; c.setPose('sit'); c.setFace('');
+        const cup = document.createElement('div'); cup.className = 'teacup'; cup.innerHTML = '<svg viewBox="0 0 22 16"><ellipse cx="10" cy="14.5" rx="9" ry="1.6" fill="#e7dccd"/><path d="M3 4h14q0 9-7 9T3 4z" fill="#fff" stroke="#c9a7b0" stroke-width="1"/><path d="M17 6q4 0 3 3t-4 2" stroke="#c9a7b0" stroke-width="1.4" fill="none"/><ellipse cx="10" cy="4.4" rx="7" ry="1.4" fill="#b3743a"/></svg>';
+        cup.style.left = (c.x + (c.left ? -22 : 22)) + 'px'; cup.style.top = (c.y - 26) + 'px'; if (c.left) cup.style.scale = '-1 1'; layer.append(cup); cups.push([c, cup]); });
+      if (Sound.on) Sound.meow(this.pitch, 'any', this.voice);
+      this.say(hooks.t('catTeaTime'), 'any'); await sleep(1600);
+      const jokes = hooks.t('catJokes').split('|').sort(() => Math.random() - .5), rounds = Math.min(jokes.length, Math.round(rand(3, 5)));
+      for (let j = 0; j < rounds; j++) {
+        if (!all.every(c => c.alive)) break;
+        while (busy()) await sleep(400);
+        const teller = all[j % all.length];
+        teller.say(jokes[j], 'any', null, 4200); await sleep(3300);
+        all.filter(c => c !== teller).forEach((c, i) => setTimeout(() => {
+          if (!c.alive) return; c.setFace('happy'); c.say(pick(hooks.t('catLaughs').split('|')), 'any', null, 1500);
+          if (!reduced) c.el.animate([{ translate: '0 0' }, { translate: '0 -6px' }, { translate: '0 0' }, { translate: '0 -4px' }, { translate: '0 0' }], { duration: 600 });
+          setTimeout(() => c.face === 'happy' && c.setFace(''), 1400);
+        }, 150 + i * 260));
+        if (Sound.on) setTimeout(() => Sound.meow(pick(all).pitch, 'any'), 500);
+        await sleep(1900);
+        // a sip of tea between jokes
+        for (const [c, cup] of cups) if (Math.random() < .6 && c.alive) cup.animate([{ translate: '0 0', rotate: '0deg' }, { translate: `${c.left ? 8 : -8}px -10px`, rotate: `${c.left ? 22 : -22}deg`, offset: .4 }, { translate: `${c.left ? 8 : -8}px -10px`, rotate: `${c.left ? 22 : -22}deg`, offset: .7 }, { translate: '0 0', rotate: '0deg' }], { duration: 1300, easing: 'ease-in-out' });
+        await sleep(1400);
+      }
+      this.say(pick(hooks.t('catTeaBye').split('|')), 'any'); await sleep(1500);
+    } finally {
+      cups.forEach(([, cup]) => cup.remove());
+      tb.animate([{ opacity: 1 }, { opacity: 0, transform: 'translate(-50%,-100%) scale(.7)' }], { duration: 300 }).finished.then(() => tb.remove()).catch(() => tb.remove());
+      all.forEach(c => { c.seat = null; if (c.mode === 'party') c.mode = null; if (c.face === 'happy') c.setFace(''); });
+      partying = false; lastParty = Date.now();
+    }
+  }
+  /* ---- cartoon brawl: two cats vanish into a rolling dust cloud, paws, legs, tails and tools flying out ---- */
+  rival() {
+    if (brawling || partying || Date.now() - lastBrawl < 40000 || busy() || isLonely() || this.sorry || mine(this) || fiddler === this) return null;
+    const b = bounds(), ok = c => c !== this && c.alive && !c.mode && !c.hold && !c.sorry && !mine(c) && fiddler !== c && c.x > b.x0 && c.x < b.x1 && c.y > b.y0 - 20 && c.y < b.y1 + 20;
+    const others = cats.filter(ok); if (!others.length) return null;
+    return others.sort((a, c) => Math.hypot(a.x - this.x, a.y - this.y) - Math.hypot(c.x - this.x, c.y - this.y))[0];
+  }
+  async brawl() {
+    const foe = this.rival(); if (!foe) return;
+    brawling = true; lastBrawl = Date.now(); this.mode = foe.mode = 'fight'; foe.interrupt(); foe.hush();
+    try {
+      const b = bounds(), mx = Math.max(b.x0 + 40, Math.min(b.x1 - 40, (this.x + foe.x) / 2)), my = Math.max(b.y0 + 60, Math.min(b.y1, (this.y + foe.y) / 2));
+      const meL = this.x <= foe.x, [l, r] = meL ? [this, foe] : [foe, this];
+      await sleep(150);
+      await Promise.all([l.moveTo(mx - 34, my, { run: true, jumpOK: false, force: true }), r.moveTo(mx + 34, my, { run: true, jumpOK: false, force: true })]);
+      if (!this.alive || !foe.alive) return;
+      l.left = false; r.left = true; l.setPose('crouch'); r.setPose('crouch'); l.setFace('mad'); r.setFace('mad');
+      this.say(pick(hooks.t('catHiss').split('|')), 'yelp'); await sleep(650); this.hush();
+      foe.say(pick(hooks.t('catHiss').split('|')), 'yelp'); await sleep(550); foe.hush();
+      l.el.style.visibility = r.el.style.visibility = 'hidden';
+      await dustUp(mx, my - 26, [l.v, r.v], [l, r]);
+      [l.x, r.x] = [mx - 42, mx + 42]; l.y = r.y = my; l.draw(); r.draw();
+      l.el.style.visibility = r.el.style.visibility = '';
+      l.setFace(''); r.setFace(''); l.setPose('sit'); r.setPose('sit');
+      const [win, lose] = Math.random() < .5 ? [l, r] : [r, l];
+      lose.setFace('sorry'); dizzy(lose); win.setFace('happy');
+      await sleep(900); win.say(pick(hooks.t('catWon').split('|')), 'any');
+      lose.mode = null; lose.flee();
+      await sleep(1100); win.setFace(''); win.setPose('groom'); await sleep(rand(1600, 2600));
+    } finally {
+      brawling = false; lastBrawl = Date.now();
+      for (const c of [this, foe]) { c.el.style.visibility = ''; if (c.mode === 'fight') c.mode = null; if (c.face === 'mad') c.setFace(''); }
+    }
+  }
+  /* ---- the lonely cat, left alone far too long: a cartoon machine gun ---- */
+  async rampage() {
+    const tk = this.tok; this.mode = 'rampage'; lastRampage = Date.now();
+    try {
+      this.setPose('sit'); this.setFace('mad'); this.say(pick(hooks.t('catGun').split('|')), 'yelp'); await sleep(900); this.hush();
+      this.draw_gun(); await sleep(500);
+      const bursts = Math.round(rand(4, 7)), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      for (let i = 0; i < bursts; i++) {
+        if (tk !== this.tok || !this.alive || busy()) break;
+        const atYou = Math.random() < .35 || !candidates(false).length;
+        let el = null, tgt;
+        if (atYou) tgt = { x: scrollX + innerWidth * rand(.22, .78), y: scrollY + innerHeight * rand(.25, .7) };
+        else { el = pick(candidates(false)); const r = docRect(el); tgt = { x: r.left + r.width * rand(.2, .8), y: r.top + r.height * rand(.25, .75) }; }
+        this.left = tgt.x < this.x; this.paint();
+        const shots = Math.round(rand(6, 12));
+        for (let k = 0; k < shots; k++) {
+          if (tk !== this.tok || !this.alive) break;
+          const hit = { x: tgt.x + rand(-26, 26), y: tgt.y + rand(-14, 14) };
+          this.fire(hit);
+          if (atYou) { if (k === 0 || Math.random() < .25) crack(hit.x - scrollX, hit.y - scrollY, k === 0); if (!reduced && k % 3 === 0) shake(); }
+          else if (el?.isConnected && el.style.visibility !== 'hidden') damage(el, hit, this);
+          await sleep(78);
+        }
+        if (tk !== this.tok) break;
+        if (Math.random() < .5) this.say(pick(hooks.t('catGunLaugh').split('|')), 'any');
+        await sleep(rand(650, 1300)); this.hush();
+      }
+    } finally {
+      if (tk === this.tok) { this.holster(); this.setFace(''); await sleep(600); this.mode = null; }
+    }
+  }
+  draw_gun() {
+    this.holster();
+    const g = document.createElement('div'); g.className = 'gun'; g.innerHTML = `<svg viewBox="0 0 72 30"><rect x="2" y="12" width="20" height="8" rx="3" fill="#8a5a2b" stroke="#3a2718" stroke-width="1.2"/><rect x="18" y="8" width="30" height="11" rx="3" fill="#3b3f46" stroke="#16181c" stroke-width="1.2"/><rect x="46" y="10.5" width="24" height="5" rx="2" fill="#2a2d33" stroke="#16181c" stroke-width="1"/><g fill="#585e68"><rect x="50" y="9" width="2" height="8"/><rect x="56" y="9" width="2" height="8"/><rect x="62" y="9" width="2" height="8"/></g><circle cx="33" cy="23" r="7" fill="#454a52" stroke="#16181c" stroke-width="1.2"/><circle cx="33" cy="23" r="2.4" fill="#2a2d33"/><rect x="22" y="17" width="5" height="9" rx="2" fill="#8a5a2b" stroke="#3a2718" stroke-width="1"/></svg>`;
+    layer.append(g); this.gun = g; this.aimGun(this.left ? -1 : 1, 0);
+    g.animate([{ opacity: 0, transform: g.style.transform + ' scale(.4)' }, { opacity: 1, transform: g.style.transform }], { duration: 260, easing: 'cubic-bezier(.3,1.4,.5,1)' });
+  }
+  gunPivot() { return { x: this.x + (this.left ? -16 : 16), y: this.y - 24 }; }
+  aimGun(dx, dy) {
+    const g = this.gun; if (!g) return 0; const p = this.gunPivot(), a = Math.atan2(dy, dx);
+    g.style.left = p.x + 'px'; g.style.top = p.y + 'px';
+    g.style.transform = `rotate(${a}rad)${dx < 0 ? ' scaleY(-1)' : ''}`;
+    return a;
+  }
+  fire(hit) {
+    if (!this.gun) this.draw_gun();
+    const p = this.gunPivot(), a = this.aimGun(hit.x - p.x, hit.y - p.y), L = 64;
+    const tip = { x: p.x + Math.cos(a) * L, y: p.y + Math.sin(a) * L };
+    this.gun.animate([{ translate: '0 0' }, { translate: `${-Math.cos(a) * 4}px ${-Math.sin(a) * 4}px` }, { translate: '0 0' }], { duration: 70 });
+    const fl = document.createElement('div'); fl.className = 'mflash'; fl.style.left = tip.x + 'px'; fl.style.top = tip.y + 'px'; fl.style.rotate = a + 'rad'; layer.append(fl); setTimeout(() => fl.remove(), 70);
+    const tr = document.createElement('div'); tr.className = 'tracer'; const len = Math.hypot(hit.x - tip.x, hit.y - tip.y);
+    Object.assign(tr.style, { left: tip.x + 'px', top: tip.y + 'px', width: len + 'px', rotate: Math.atan2(hit.y - tip.y, hit.x - tip.x) + 'rad' }); layer.append(tr); setTimeout(() => tr.remove(), 60);
+    const sh = document.createElement('div'); sh.className = 'shell'; sh.style.left = (p.x + Math.cos(a) * 30) + 'px'; sh.style.top = (p.y + Math.sin(a) * 30) + 'px'; layer.append(sh);
+    const side = Math.cos(a) < 0 ? 1 : -1;
+    sh.animate([{ transform: 'translate(0,0) rotate(0)' }, { transform: `translate(${side * rand(14, 26)}px,-${rand(16, 30)}px) rotate(${rand(200, 400)}deg)`, offset: .35 }, { transform: `translate(${side * rand(30, 48)}px,${rand(30, 50)}px) rotate(${rand(500, 900)}deg)`, opacity: 0 }], { duration: 600, easing: 'ease-out' }).finished.then(() => sh.remove()).catch(() => sh.remove());
+    if (Sound.on) Sound.gun();
+  }
+  holster() { const g = this.gun; this.gun = null; if (g) g.animate([{ opacity: 1 }, { opacity: 0, transform: g.style.transform + ' scale(.4)' }], { duration: 220 }).finished.then(() => g.remove()).catch(() => g.remove()); }
+  hush() { this.bubbles?.forEach(b => b.remove()); this.bubbles?.clear(); }
   /* ---- the lone cat ---- */
   async plead() {
     lone.lastPlea = Date.now(); lone.cries++;
@@ -252,9 +414,10 @@ class Cat {
   }
   // tapping the wild cat puts back everything she knocked down
   async restoreAll() {
-    const ks = wildOf(this); if (!ks.length || this.mode === 'restore') return;
-    this.mode = 'restore'; this.interrupt(); this.setPose('sit'); this.setFace('sorry');
+    const ks = wildOf(this); if ((!ks.length && !wrecked()) || this.mode === 'restore') return;
+    this.mode = 'restore'; this.interrupt(); this.holster(); this.setPose('sit'); this.setFace('sorry');
     if (Sound.on) Sound.poof();
+    repairAll();
     ks.forEach((k, i) => setTimeout(() => { if (k.el.isConnected) smoke(docRect(k.el)); setTimeout(() => { k.el.getAnimations().forEach(a => a.cancel()); k.el.style.visibility = ''; drop(k); }, 560); }, i * 160));
     await sleep(560 + ks.length * 160 + 900);
     this.say(hooks.t('catSorry'), 'mew'); this.setFace(''); lone.cries = 0; lone.since = Date.now();
@@ -278,7 +441,7 @@ class Cat {
       if (down) { moved += d; if (moved > 22) { if (this.sorry) return this.forgive(); startPet(); if (Math.random() < .06) this.hearts(1); } }
       else if (e.pointerType === 'mouse') { hover += d; if (hover > 150) { hover = 0; if (this.sorry) return this.forgive(); startPet(); clearTimeout(hv); hv = setTimeout(endPet, 650); } }
     });
-    const up = () => { if (!down) return; down = null; if (this.sorry) return this.forgive(); if (wildOf(this).length) { endPet(); return this.restoreAll(); } if (this.mode) return; if (moved <= 22) { endPet(); this.flee(); } else endPet(); };
+    const up = () => { if (!down) return; down = null; if (this.sorry) return this.forgive(); if (wildOf(this).length || (this === cats[0] && wrecked())) { endPet(); return this.restoreAll(); } if (this.mode) return; if (moved <= 22) { endPet(); this.flee(); } else endPet(); };
     this.el.addEventListener('pointerup', up); this.el.addEventListener('pointercancel', up);
   }
   async flee() {
@@ -341,18 +504,7 @@ class Cat {
     this.pawTap(pl.contact);
     await el.animate([{ transform: 'none' }, { transform: `translateX(${dir * 5}px)` }, { transform: `translateX(${dir * 3}px)` }, { transform: `translateX(${dir * 11}px) rotate(${dir}deg)` }, { transform: `translateX(${dir * 9}px) rotate(${dir}deg)` }, { transform: `translateX(${dir * 18}px) rotate(${dir * 2.5}deg)` }], { duration: 900, easing: 'ease-in-out', fill: 'forwards' }).finished.catch(() => {});
     if ((tk !== this.tok)) { el.getAnimations().forEach(a => a.cancel()); drop(k); return; }
-    const vr = el.getBoundingClientRect(), cs = getComputedStyle(el), clone = el.cloneNode(true);
-    el.getAnimations().forEach(a => a.cancel());
-    clone.classList.add('fall-clone');
-    Object.assign(clone.style, { left: vr.left + 'px', top: vr.top + 'px', width: vr.width + 'px', height: vr.height + 'px', color: cs.color, backgroundColor: cs.backgroundColor, backgroundImage: cs.backgroundImage, borderRadius: cs.borderRadius, boxShadow: cs.boxShadow, border: cs.border, font: cs.font, padding: cs.padding, display: cs.display === 'inline' ? 'inline-block' : cs.display, transformOrigin: dir > 0 ? '100% 100%' : '0 100%' });
-    fx.append(clone); el.style.visibility = 'hidden';
-    const fall = innerHeight - vr.top + 220;
-    clone.animate([
-      { transform: 'translate(0,0) rotate(0)' },
-      { transform: `translate(${dir * 10}px,2px) rotate(${dir * 16}deg)`, offset: .22 },
-      { transform: `translate(${dir * 40}px,${fall * .3}px) rotate(${dir * 50}deg)`, offset: .55 },
-      { transform: `translate(${dir * 80}px,${fall}px) rotate(${dir * 95}deg)` }
-    ], { duration: 1300, easing: 'cubic-bezier(.5,0,.75,.4)', fill: 'forwards' }).finished.then(() => clone.remove()).catch(() => clone.remove());
+    fallEl(el, dir);
     setTimeout(() => Sound.on && Sound.thud(), 1150);
     if (wild) { await sleep(500); this.setPose('sit'); this.say(pick(hooks.t('catWild').split('|')), 'yelp'); await sleep(rand(500, 1100)); return; }   // no apology — she's bored and alone
     await sleep(420); if (Sound.on) Sound.meow(this.pitch, 'yelp');
@@ -430,8 +582,11 @@ class Cat {
         const wild = isLonely() && !onSettings() && (lone.cries >= 3 || Date.now() - lone.since > 45000);
         if (nx && typeof this[nx] === 'function') await this[nx]();
         else if (isLonely() && !onSettings() && Date.now() - lone.lastPlea > (wild ? 22000 : 14000)) await this.plead();
+        else if (wild && wildOf(this).length && Date.now() - lone.since > 55000 && Date.now() - lastRampage > 45000 && Math.random() < .55 && !busy()) await this.rampage();
         else if (wild && Math.random() < .6 && !busy()) await this.push(true);
         else if (wantsToFiddle() && (catControl()?.kind === 'three' || Math.random() < .6)) await this.fiddle();
+        else if (cats.length > 3 && Math.random() < .12 && this.guests()) await this.teaParty();
+        else if (cats.length > 1 && Math.random() < .16 && this.rival()) await this.brawl();
         else if (r < .24) await this.wander();
         else if (r < .5) await this.play();
         else if (r < .62) await this.scratch();
@@ -443,9 +598,77 @@ class Cat {
       await sleep(rand(300, 1200));
     }
   }
-  remove() { this.alive = false; clearInterval(this._sorryNag); this._resume?.(); this.el.remove(); }
+  remove() { this.hush(); this.holster(); this.alive = false; clearInterval(this._sorryNag); this._resume?.(); this.el.remove(); }
 }
 
+// an element tumbles off the bottom of the screen (a stand-in clone falls; the real one is hidden until put back)
+function fallEl(el, dir) {
+  const vr = el.getBoundingClientRect(), cs = getComputedStyle(el), clone = el.cloneNode(true);
+  el.getAnimations().forEach(a => a.cancel());
+  clone.classList.add('fall-clone');
+  Object.assign(clone.style, { left: vr.left + 'px', top: vr.top + 'px', width: vr.width + 'px', height: vr.height + 'px', color: cs.color, backgroundColor: cs.backgroundColor, backgroundImage: cs.backgroundImage, borderRadius: cs.borderRadius, boxShadow: cs.boxShadow, border: cs.border, font: cs.font, padding: cs.padding, display: cs.display === 'inline' ? 'inline-block' : cs.display, transformOrigin: dir > 0 ? '100% 100%' : '0 100%' });
+  fx.append(clone); el.style.visibility = 'hidden';
+  const fall = innerHeight - vr.top + 220;
+  clone.animate([
+    { transform: 'translate(0,0) rotate(0)' },
+    { transform: `translate(${dir * 10}px,2px) rotate(${dir * 16}deg)`, offset: .22 },
+    { transform: `translate(${dir * 40}px,${fall * .3}px) rotate(${dir * 50}deg)`, offset: .55 },
+    { transform: `translate(${dir * 80}px,${fall}px) rotate(${dir * 95}deg)` }
+  ], { duration: 1300, easing: 'cubic-bezier(.5,0,.75,.4)', fill: 'forwards' }).finished.then(() => clone.remove()).catch(() => clone.remove());
+}
+/* gunfire damage: bullet holes in elements (they shake, then dangle from one corner, then fall), cracks in the screen glass */
+const hurt = new Map();   // element → { hits, holes: [], pos, dangle }
+let cracks = [], crackLayer = null;
+const wrecked = () => hurt.size > 0 || cracks.length > 0;
+function damage(el, hit, cat) {
+  let d = hurt.get(el);
+  if (!d) { d = { hits: 0, holes: [], pos: el.style.position, ov: el.style.overflow }; hurt.set(el, d); if (getComputedStyle(el).position === 'static') el.style.position = 'relative'; }
+  d.hits++;
+  const r = el.getBoundingClientRect(), hx = hit.x - scrollX - r.left, hy = hit.y - scrollY - r.top;
+  if (hx > 2 && hy > 2 && hx < r.width - 2 && hy < r.height - 2 && d.holes.length < 18) {
+    const h = document.createElement('span'); h.className = 'bhole'; h.style.left = hx + 'px'; h.style.top = hy + 'px'; h.style.rotate = rand(0, 360) + 'deg'; el.append(h); d.holes.push(h);
+  }
+  for (let i = 0; i < 3; i++) {   // chips
+    const c = document.createElement('i'); c.className = 'chip-bit'; c.style.left = hit.x + 'px'; c.style.top = hit.y + 'px'; layer.append(c);
+    c.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${rand(-30, 30)}px,${rand(-34, 10)}px)`, opacity: 0 }], { duration: 380, easing: 'ease-out' }).finished.then(() => c.remove()).catch(() => c.remove());
+  }
+  if (!d.dangle) el.animate([{ translate: '0 0' }, { translate: `${rand(-3, 3)}px ${rand(-2, 2)}px` }, { translate: '0 0' }], { duration: 90 });
+  if (d.hits >= 5 && !d.dangle) {   // one corner gives way: it swings from the other
+    const leftPin = Math.random() < .5; el.style.transformOrigin = leftPin ? '8px 8px' : 'calc(100% - 8px) 8px';
+    const amp = (leftPin ? 1 : -1) * Math.min(28, 12 + 900 / Math.max(60, r.width));
+    d.dangle = el.animate([{ rotate: '0deg' }, { rotate: amp * 1.25 + 'deg', offset: .3 }, { rotate: amp * .8 + 'deg', offset: .55 }, { rotate: amp * 1.08 + 'deg', offset: .75 }, { rotate: amp + 'deg' }], { duration: 1400, easing: 'ease-out', fill: 'forwards' });
+    d.dangle.finished.then(() => { if (hurt.get(el) === d && el.isConnected) d.sway = el.animate([{ rotate: amp + 'deg' }, { rotate: amp * .9 + 'deg' }], { duration: 1100, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out', composite: 'replace' }); }).catch(() => {});
+    if (Sound.on) Sound.thud();
+  }
+  if (d.hits >= 11 && el.style.visibility !== 'hidden' && !isFallen(el)) {   // too much: it falls
+    d.dangle?.cancel(); d.sway?.cancel(); d.dangle = null; el.style.transformOrigin = '';
+    fallen.push({ el, cat, wild: true }); fallEl(el, Math.random() < .5 ? -1 : 1); setTimeout(() => Sound.on && Sound.thud(), 1150);
+  }
+}
+function crack(vx, vy, big) {
+  if (!crackLayer) { crackLayer = document.createElement('div'); crackLayer.className = 'cracks'; document.body.append(crackLayer); }
+  if (cracks.length >= 7) return;
+  const R = big ? rand(90, 140) : rand(30, 55), n = big ? 9 : 5, svgNS = 'http://www.w3.org/2000/svg';
+  let d = '';
+  const ang = Array.from({ length: n }, (_, i) => i / n * Math.PI * 2 + rand(-.25, .25));
+  for (const a of ang) { let x = 0, y = 0, aa = a; d += `M0 0`; const seg = Math.round(rand(3, 5)); for (let k = 0; k < seg; k++) { aa += rand(-.3, .3); const st = R / seg * rand(.7, 1.3); x += Math.cos(aa) * st; y += Math.sin(aa) * st; d += `L${x.toFixed(1)} ${y.toFixed(1)}`; } }
+  if (big) for (const ring of [.3, .58]) { d += ''; ang.forEach((a, i) => { const b = ang[(i + 1) % n], r1 = R * ring * rand(.85, 1.15), r2 = R * ring * rand(.85, 1.15); d += `M${(Math.cos(a) * r1).toFixed(1)} ${(Math.sin(a) * r1).toFixed(1)}L${(Math.cos(b) * r2).toFixed(1)} ${(Math.sin(b) * r2).toFixed(1)}`; }); }
+  const sv = document.createElementNS(svgNS, 'svg'); sv.setAttribute('class', 'crack'); sv.setAttribute('viewBox', `${-R - 4} ${-R - 4} ${2 * R + 8} ${2 * R + 8}`);
+  Object.assign(sv.style, { left: (vx - R - 4) + 'px', top: (vy - R - 4) + 'px', width: (2 * R + 8) + 'px', height: (2 * R + 8) + 'px' });
+  sv.innerHTML = `<path d="${d}" class="cs"/><path d="${d}" class="cl"/><circle r="${big ? 6 : 3}" class="ci"/>`;
+  crackLayer.append(sv); cracks.push(sv);
+  if (Sound.on && big) Sound.glass?.();
+}
+function shake() { const a = document.querySelector('#app') || document.body; a.animate([{ translate: '0 0' }, { translate: `${rand(-5, 5)}px ${rand(-4, 4)}px` }, { translate: '0 0' }], { duration: 110 }); }
+function repairAll() {
+  for (const [el, d] of hurt) {
+    if (el.isConnected) smoke(docRect(el));
+    setTimeout(() => { d.holes.forEach(h => h.remove()); d.dangle?.cancel(); d.sway?.cancel(); el.style.transformOrigin = ''; el.style.position = d.pos; }, 560);
+  }
+  hurt.clear();
+  const cs = cracks; cracks = [];
+  cs.forEach((c, i) => setTimeout(() => { c.classList.add('heal'); setTimeout(() => c.remove(), 700); }, 200 + i * 90));
+}
 function smoke(r) {
   const s = document.createElement('div'); s.className = 'smoke';
   const pad = 26; Object.assign(s.style, { left: (r.left - pad) + 'px', top: (r.top - pad) + 'px', width: (r.width + pad * 2) + 'px', height: (r.height + pad * 2) + 'px' });
@@ -458,6 +681,53 @@ function smoke(r) {
   }
   for (let k = 0; k < Math.min(26, 8 + cols * rows / 2); k++) html += `<b style="--x:${rand(0, w)}px;--y:${rand(0, h)}px;--d:${rand(.2, 1.3)}s"></b>`;
   s.innerHTML = html; layer.append(s); setTimeout(() => s.remove(), 2800);
+}
+// the dust cloud of a cartoon fight (~2.8 s): limbs poke out and snap back, tools and stars fly off, "#@!" pops up
+const BITS = {
+  paw: c => `<svg viewBox="0 0 30 30"><ellipse cx="15" cy="19" rx="9" ry="7.5" fill="${c.body}" stroke="#3a2b26" stroke-width="1.2"/><g fill="#f6a8b8"><ellipse cx="15" cy="20.5" rx="4.2" ry="3.2"/><circle cx="8.5" cy="13" r="2.2"/><circle cx="13" cy="10.5" r="2.2"/><circle cx="17.5" cy="10.5" r="2.2"/><circle cx="22" cy="13" r="2.2"/></g></svg>`,
+  leg: c => `<svg viewBox="0 0 22 46"><rect x="6" y="2" width="10" height="34" rx="5" fill="${c.body}" stroke="#3a2b26" stroke-width="1.2"/><ellipse cx="11" cy="38" rx="8" ry="5.5" fill="${c.light}" stroke="#3a2b26" stroke-width="1.2"/></svg>`,
+  tail: c => `<svg viewBox="0 0 40 40"><path d="M6 34Q2 16 18 12q14-4 16-10" stroke="${c.body}" stroke-width="7" stroke-linecap="round" fill="none"/><path d="M6 34Q2 16 18 12q14-4 16-10" stroke="${c.dark}" stroke-width="7" stroke-linecap="round" stroke-dasharray="3 7" fill="none" opacity=".7"/></svg>`,
+  star: () => `<svg viewBox="0 0 24 24"><path d="M12 1.5l3 7 7.5.6-5.7 5 1.8 7.4L12 17.6 5.4 21.5l1.8-7.4-5.7-5 7.5-.6z" fill="#ffd23f" stroke="#c98a00" stroke-width="1"/></svg>`,
+  pan: () => `<svg viewBox="0 0 48 24"><ellipse cx="16" cy="12" rx="14" ry="10" fill="#3b3f46" stroke="#1d1f24" stroke-width="1.4"/><ellipse cx="16" cy="11" rx="10" ry="6.5" fill="#5a606a"/><rect x="28" y="9.5" width="19" height="5" rx="2.5" fill="#8a5a2b"/></svg>`,
+  hammer: () => `<svg viewBox="0 0 40 40"><rect x="18" y="12" width="5" height="26" rx="2.5" fill="#a0703c" transform="rotate(-30 20 25)"/><rect x="6" y="4" width="24" height="10" rx="2" fill="#8b9097" stroke="#4b5057" stroke-width="1.2" transform="rotate(-30 20 25)"/></svg>`,
+  wrench: () => `<svg viewBox="0 0 40 40"><path d="M27 5a8 8 0 0 0-7 11L6 30a3.5 3.5 0 0 0 5 5l14-14a8 8 0 0 0 11-7l-5 3-4-1-1-4z" fill="#9aa3ad" stroke="#4b5057" stroke-width="1.2"/></svg>`,
+  rolling: () => `<svg viewBox="0 0 52 16"><rect x="10" y="2" width="32" height="12" rx="6" fill="#e2b77a" stroke="#9a6b32" stroke-width="1.2"/><rect x="1" y="5.5" width="10" height="5" rx="2.5" fill="#b07c3e"/><rect x="41" y="5.5" width="10" height="5" rx="2.5" fill="#b07c3e"/></svg>`,
+  fish: () => `<svg viewBox="0 0 46 22"><path d="M4 11h30M10 5v12M16 4v14M22 5v12M28 6v10" stroke="#9aa3ad" stroke-width="3.4" stroke-linecap="round"/><path d="M4 11h30M10 5v12M16 4v14M22 5v12M28 6v10" stroke="#e9edf2" stroke-width="2" stroke-linecap="round"/><path d="M34 11l9-7v14z" fill="#e9edf2" stroke="#9aa3ad"/><circle cx="6" cy="11" r="4" fill="#e9edf2" stroke="#9aa3ad"/></svg>`,
+  boot: () => `<svg viewBox="0 0 36 36"><path d="M8 3h11v18l12 5v7H5V22z" fill="#6b4a2f" stroke="#3a2718" stroke-width="1.2"/></svg>`
+};
+async function dustUp(x, y, coats, pair) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches, dur = reduced ? 1700 : 2900;
+  const cl = document.createElement('div'); cl.className = 'brawl' + (reduced ? ' still' : ''); cl.style.left = x + 'px'; cl.style.top = y + 'px';
+  const puffs = [];
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2 + rand(-.15, .15); puffs.push([Math.cos(a) * rand(46, 56), Math.sin(a) * rand(28, 36), rand(40, 54)]); }
+  puffs.push([0, 0, 96]);
+  const lay = cls => puffs.map(([px, py, sz]) => `<i class="${cls}" style="--x:${px.toFixed(1)}px;--y:${py.toFixed(1)}px;--s:${sz.toFixed(1)}px;--d:${rand(0, .4).toFixed(2)}s"></i>`).join('');
+  cl.innerHTML = `<div class="roll">${lay('o')}${lay('f')}<svg class="lines" viewBox="-110 -80 220 160"><path d="M-96-34q-12 14-6 30M96-30q12 14 6 30M-84 40q-10 10-4 20M88 38q10 10 4 22M-30-74q-14-2-24 6M34-72q14-2 24 6"/></svg></div>`;
+  layer.append(cl);
+  if (Sound.on) Sound.scratch();
+  const t0 = performance.now(), tools = ['pan', 'hammer', 'wrench', 'rolling', 'fish', 'boot'], body = ['paw', 'paw', 'leg', 'leg', 'tail'];
+  let n = 0;
+  while (performance.now() - t0 < dur) {
+    const coat = pick(coats), kind = Math.random() < .55 ? pick(body) : Math.random() < .5 ? 'star' : Math.random() < .25 ? 'curse' : pick(tools);
+    const el = document.createElement('div'); el.className = 'bit ' + kind;
+    el.innerHTML = kind === 'curse' ? pick(['#@!', '$%&!', '@!#?', '★#!']) : BITS[kind](coat);
+    cl.append(el);
+    const a = rand(0, Math.PI * 2), limb = body.includes(kind), out = limb ? rand(72, 92) : rand(110, 170);
+    const ex = Math.cos(a) * out, ey = Math.sin(a) * out * .75, rot = (a * 180 / Math.PI) + 90;
+    const anim = limb
+      ? el.animate([{ transform: `translate(-50%,-50%) translate(${ex * .3}px,${ey * .3}px) rotate(${rot}deg) scale(.6)`, opacity: 0 }, { transform: `translate(-50%,-50%) translate(${ex}px,${ey}px) rotate(${rot + rand(-25, 25)}deg) scale(1)`, opacity: 1, offset: .35 }, { transform: `translate(-50%,-50%) translate(${ex * .9}px,${ey * .9}px) rotate(${rot + rand(-40, 40)}deg) scale(1)`, opacity: 1, offset: .7 }, { transform: `translate(-50%,-50%) translate(${ex * .2}px,${ey * .2}px) rotate(${rot}deg) scale(.6)`, opacity: 0 }], { duration: reduced ? 520 : rand(380, 560), easing: 'ease-in-out' })
+      : el.animate([{ transform: `translate(-50%,-50%) translate(0,0) rotate(0) scale(.5)`, opacity: 0 }, { transform: `translate(-50%,-50%) translate(${ex * .4}px,${ey * .4 - 20}px) rotate(${rand(-200, 200)}deg) scale(1)`, opacity: 1, offset: .25 }, { transform: `translate(-50%,-50%) translate(${ex}px,${ey + 60}px) rotate(${rand(-540, 540)}deg) scale(.9)`, opacity: 0 }], { duration: reduced ? 700 : rand(800, 1100), easing: 'cubic-bezier(.2,.6,.4,1)' });
+    anim.finished.then(() => el.remove()).catch(() => el.remove());
+    if (Sound.on && n % 3 === 0) { const c = pick(pair); Math.random() < .6 ? Sound.meow(c.pitch * rand(.95, 1.08), 'yelp') : Sound.thud(); }
+    if (Sound.on && n % 5 === 2) Sound.scratch();
+    n++; await sleep(reduced ? 170 : rand(70, 130));
+  }
+  smoke({ left: x - 70, top: y - 55, width: 140, height: 110 }); if (Sound.on) Sound.poof();
+  await sleep(380); cl.classList.add('gone'); setTimeout(() => cl.remove(), 500);
+}
+function dizzy(cat) {
+  const d = document.createElement('div'); d.className = 'dizzy'; d.innerHTML = '<span>★</span><span>★</span><span>★</span>';
+  d.style.left = cat.x + 'px'; d.style.top = (cat.y - FEET + 2) + 'px'; layer.append(d); setTimeout(() => d.remove(), 1300);
 }
 function scratchMark(x, y, flip) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 46 40'); s.setAttribute('class', 'scratchmark');
@@ -486,6 +756,7 @@ export const Cats = {
     if (!on) {
       enabled = false; clearTimeout(joinTimer); joinTimer = null;
       fallen.forEach(k => { k.el.getAnimations().forEach(a => a.cancel()); k.el.style.visibility = ''; }); fallen = [];
+      repairAll(); crackLayer?.remove(); crackLayer = null;
       cats.forEach(c => c.remove()); cats = []; marks.forEach(m => m.remove()); marks = [];
       document.querySelectorAll('.fall-clone').forEach(c => c.remove()); layer?.remove(); layer = null; fx?.remove(); fx = null; return;
     }
@@ -501,6 +772,9 @@ export const Cats = {
   },
   sample() { Sound.ensure(); Sound.load()?.then(() => Sound.meow(1, 'meow1')); },
   act(name, i = 0) { const c = cats[i]; if (c) c._next = name; },   // testing hook: queued as the cat's next action
+  rampage(i = 0) { lastRampage = 0; this.act('rampage', i); },                                       // testing hook
+  party(i = 0) { lastParty = 0; this.act('teaParty', i); },                                         // testing hook
+  fight(i = 0) { lastBrawl = 0; this.act('brawl', i); },                                              // testing hook
   add() { const m = maxCats; maxCats = Math.max(maxCats, cats.length + 1); addCat(); maxCats = m; },    // testing hook
   get count() { return cats.length; }
 };

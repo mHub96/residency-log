@@ -379,3 +379,9 @@ body.gated > :not(.gate):not(script):not(#toast):not(.dlg){display:none!importan
 .updbar .spin{width:16px;height:16px;border-radius:50%;border:2.5px solid currentColor;border-inline-end-color:transparent;display:inline-block;animation:spinR .7s linear infinite;flex:none}
 @keyframes spinR{to{transform:rotate(360deg)}}
 .updbar #reqTxt{flex:1;min-width:0}
+/* cloud image storage meter */
+.stbar{height:12px;border-radius:99px;background:var(--surface2);border:1px solid var(--line);overflow:hidden}
+.stbar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 60%,#f5a524));border-radius:inherit;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.stbar.full i{background:linear-gradient(90deg,#f5a524,var(--danger,#c0392b))}
+.stnum{margin:10px 0 2px;font-size:15px}.stnum b{font-size:20px}
+.stfull{color:var(--danger,#c0392b);font-weight:600}

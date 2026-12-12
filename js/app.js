@@ -5,7 +5,7 @@ import * as db from './db.js';
 import { buildPDF } from './pdf.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.6.7';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.7.0';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -162,7 +162,7 @@ async function makeThumb(file, max = 640) {
 }
 async function fileRecord({ file, handle }) {
   const th = await makeThumb(file);
-  const r = { id: uid(), name: file.name, type: file.type, size: file.size, lastModified: file.lastModified, image: isImg(file.type, file.name), thumb: th?.blob || null, w: th?.w || 0, h: th?.h || 0, handle: handle || null, origin: Sync.device() };
+  const r = { id: uid(), name: file.name, type: file.type, size: file.size, lastModified: file.lastModified, image: isImg(file.type, file.name), thumb: th?.blob || null, w: th?.w || 0, h: th?.h || 0, handle: handle || null, origin: Sync.device(), added: Date.now() };
   if (!handle) r.blob = file;   // no lasting link possible (phones): keep the original itself, at full resolution, on this phone
   session.set(r.id, file); return r;
 }
@@ -170,6 +170,7 @@ async function original(r, interactive = true) {
   if (session.has(r.id)) return session.get(r.id);
   if (r.blob) return r.blob instanceof File ? r.blob : new File([r.blob], r.name || 'file', { type: r.type || r.blob.type });
   const got = Sync.relayedFile(r.id); if (got) return got;
+  if (r.cloud === true && Sync.isRemote(r)) { try { return await Sync.fromCloud(r); } catch {} }   // a teammate's image: its cloud copy
   if (r.handle) {
     try {
       let p = await r.handle.queryPermission?.({ mode: 'read' });
@@ -178,6 +179,21 @@ async function original(r, interactive = true) {
     } catch {}
   }
   return null;
+}
+// Cloud copy of an image: high resolution (longest side up to 4000 px), JPEG quality 0.9. The original on the phone is untouched.
+async function compressImage(file) {
+  if (!isImg(file.type, file.name)) return null;
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }), MAX = 4000;
+    const s = Math.min(1, MAX / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * s), h = Math.round(bmp.height * s);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, w, h); bmp.close?.();
+    const out = await new Promise(r => c.toBlob(r, 'image/jpeg', .9)); c.width = c.height = 0;
+    if (!out) return null;
+    // already small and in a web format at this size: keep the original bytes
+    if (s === 1 && /^image\/(jpeg|webp)$/.test(file.type) && file.size <= out.size) return file;
+    return out;
+  } catch { return file.size <= 20 * 1024 * 1024 ? file : null; }
 }
 async function relocate(r) {
   const got = await pick(r.image ? 'image/*' : '*/*', false); if (!got.length) return null;
@@ -613,7 +629,7 @@ async function showImage(rect) {
     im.onload = () => { fit(); if (keep > 1) zoomAt(keep, stage().clientWidth / 2, stage().clientHeight / 2); };
     im.onerror = () => { foot.textContent = t('cantShow'); im.onerror = null; im.src = thumbURL(r); };
     setTimeout(() => { if (V.list[V.i] === r) im.src = V.url; }, rect ? 360 : 0);
-    foot.textContent = Sync.relayedFile(r.id) === f ? t('origRelayed', { x: kb(f.size) }) : t('origInfo', { x: kb(r.size) });
+    foot.textContent = Sync.relayedFile(r.id) === f ? t(r.cloud === true ? 'origCloud' : 'origRelayed', { x: kb(f.size) }) : t(r.cloud === true && Sync.isRemote({ ...r, blob: null }) ? 'origCloud' : 'origInfo', { x: kb(f.size || r.size) });
   } else if (Sync.isRemote(r)) {
     foot.innerHTML = `${esc(t('previewOnly'))} <button id="vAsk">${esc(t('askPhone'))}</button>`;
     $('#vAsk').onclick = () => { askPhone(r, () => { if (V.list[V.i] === r) showImage(); }); foot.textContent = t('askPhoneWait'); };
@@ -1025,6 +1041,87 @@ function gate(mode = 'in', email = '') {
   });
 }
 
+/* ================= cloud image storage (2 GB) ================= */
+const gb = n => n >= 1e9 ? (n / 1024 ** 3).toFixed(2) + ' GB' : Math.round(n / 1024 ** 2) + ' MB';
+function storeLine() {
+  const st = Sync.storageInfo(); if (!st.checked) return t('cloudImgsD');
+  return st.full ? t('storeFullShort', { u: gb(st.used), q: gb(st.quota) }) : t('storeUsed', { u: gb(st.used), q: gb(st.quota) });
+}
+let warnedFull = false;
+function onStorage(st) {
+  const el = $('#cStoreLine'); if (el) el.textContent = storeLine();
+  if ($('#stMeter')) paintStore();
+  if (st.full && !warnedFull) { warnedFull = true; Sync.waitingUploads().then(n => { if (n) toast(t(Sync.user()?.role === 'owner' ? 'storeFullOwner' : 'storeFullUser'), 'cloud'); }); }
+  if (!st.full) warnedFull = false;
+}
+async function paintStore() {
+  const sh = { querySelector: q => $(q) }; if (!$('#stMeter')) return;
+  const st = Sync.storageInfo(), pct = st.quota ? Math.min(100, st.used / st.quota * 100) : 0, n = await Sync.waitingUploads();
+  sh.querySelector('#stMeter').innerHTML = `<div class="stbar${st.full ? ' full' : ''}"><i style="width:${pct.toFixed(1)}%"></i></div>
+    <p class="stnum"><b>${esc(gb(st.used))}</b> / ${esc(gb(st.quota || 2 * 1024 ** 3))}${st.full ? ` · <span class="stfull">${esc(t('storeFull'))}</span>` : ''}</p>
+    <p class="hint">${esc(n ? t(st.full ? 'storeWaitFull' : 'storeWait', { n }) : t('storeAllUp'))}</p>`;
+}
+async function storageSheet() {
+  const owner = Sync.user()?.role === 'owner';
+  const sh = openSheet({ title: t('cloudImgs'), html: `<div id="stMeter"><p class="hint">${esc(t('loading'))}</p></div>
+    <p class="hint" style="margin:12px 0">${esc(t('storeAbout'))}</p>
+    ${owner ? `<div class="group"><button class="rowbtn" id="stBak"><span class="ii">${icon('download')}</span><span class="tt"><b>${esc(t('storeBackup'))}</b><span id="stBakD">${esc(t('storeBackupD'))}</span></span></button>
+    <button class="rowbtn" id="stFree"><span class="ii">${icon('trash')}</span><span class="tt"><b>${esc(t('storeFree'))}</b><span>${esc(t('storeFreeD'))}</span></span></button></div>` : ''}` });
+  try { await Sync.storage(); } catch (e) { sh.body.querySelector('#stMeter').innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+  paintStore();
+  if (!owner) return;
+  const D = sh.body.querySelector('#stBakD');
+  sh.body.querySelector('#stBak').onclick = async ev => {
+    const b = ev.currentTarget; b.disabled = true;
+    try {
+      const { items } = await Sync.cloudList(); if (!items.length) { toast(t('storeEmpty'), 'info'); return; }
+      const PARTMAX = 300 * 1024 ** 2, parts = []; let cur = [], size = 0;
+      for (const it of items) { if (cur.length && size + it.size > PARTMAX) { parts.push(cur); cur = []; size = 0; } cur.push(it); size += it.size; }
+      if (cur.length) parts.push(cur);
+      const stamp = new Date().toISOString().slice(0, 10), done = [];
+      for (let p = 0; p < parts.length; p++) {
+        const entries = [], used = new Set();
+        for (let i = 0; i < parts[p].length; i++) {
+          const it = parts[p][i]; D.textContent = t('storeBackingUp', { i: done.length + i + 1, n: items.length });
+          let nm = `${(it.owner || 'member').replace(/[\\/:*?"<>|]/g, '_')}/${it.name.replace(/[\\/:*?"<>|]/g, '_')}`.replace(/\.(heic|heif|png|gif|bmp|tiff?)$/i, '.jpg');
+          if (!/\.(jpe?g|webp)$/i.test(nm)) nm += '.jpg';
+          while (used.has(nm)) nm = nm.replace(/(\.[^.]+)$/, '-' + it.id.slice(0, 4) + '$1'); used.add(nm);
+          entries.push({ name: nm, blob: await Sync.cloudFile(it.id), time: it.created });
+        }
+        const zip = await makeZip(entries), nm = `Residency Log cloud images ${stamp}${parts.length > 1 ? ` (part ${p + 1} of ${parts.length})` : ''}.zip`;
+        await saveBlob(zip, nm); done.push(...parts[p].map(x => x.id));
+      }
+      ls.set('cloudBackedUp', JSON.stringify({ at: Date.now(), ids: done }));
+      D.textContent = t('storeBackedUp', { n: done.length }); toast(t('storeBackedUp', { n: done.length }), 'download');
+    } catch (e) { D.textContent = e.message; toast(e.message, 'info'); } finally { b.disabled = false; }
+  };
+  sh.body.querySelector('#stFree').onclick = async () => {
+    let bk; try { bk = JSON.parse(ls.get('cloudBackedUp') || 'null'); } catch {}
+    if (!bk?.ids?.length) return toast(t('storeBackupFirst'), 'info');
+    if (!await ask(t('storeFreeT'), t('storeFreeB', { n: bk.ids.length, d: new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' }).format(bk.at) }), t('storeFree'))) return;
+    try { const r = await Sync.cloudFree(bk.ids); ls.set('cloudBackedUp', ''); toast(t('storeFreed', { n: r.freed, x: gb(r.quota - r.used) }), 'check'); paintStore(); } catch (e) { toast(e.message, 'info'); }
+  };
+}
+// minimal ZIP (stored, no compression — JPEGs don't shrink further)
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+async function makeZip(entries) {
+  const out = [], central = []; let off = 0; const te = new TextEncoder();
+  for (const e of entries) {
+    const data = new Uint8Array(await e.blob.arrayBuffer()), name = te.encode(e.name);
+    let c = 0xFFFFFFFF; for (let i = 0; i < data.length; i++) c = CRC[(c ^ data[i]) & 255] ^ (c >>> 8); c = (c ^ 0xFFFFFFFF) >>> 0;
+    const d = new Date(e.time || Date.now()), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) & 0xFFFF, dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xFFFF;
+    const h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true); h.setUint16(10, dt, true); h.setUint16(12, dd, true);
+    h.setUint32(14, c, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    out.push(h.buffer, name, e.blob);
+    const ch = new DataView(new ArrayBuffer(46)); ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x800, true); ch.setUint16(12, dt, true); ch.setUint16(14, dd, true);
+    ch.setUint32(16, c, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, name.length, true); ch.setUint32(42, off, true);
+    central.push(ch.buffer, name); off += 30 + name.length + data.length;
+  }
+  const csize = central.reduce((n, x) => n + (x.byteLength ?? x.length), 0);
+  const end = new DataView(new ArrayBuffer(22)); end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true); end.setUint32(12, csize, true); end.setUint32(16, off, true);
+  return new Blob([...out, ...central, end.buffer], { type: 'application/zip' });
+}
+
 /* ================= cloud sync: account, members, photo requests ================= */
 const CL = { pending: 0 };
 function ago(ts) { if (!ts) return t('never'); const s = Math.round((Date.now() - ts) / 1000); return s < 60 ? t('justNow') : s < 3600 ? t('minAgo', { n: Math.round(s / 60) }) : new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }).format(ts); }
@@ -1034,6 +1131,7 @@ function cloudRows() {
   const u = st.user, line = st.busy ? t('syncing') : st.lastErr ? (navigator.onLine ? t('syncErr') : t('syncOffline')) : t('syncedAgo', { x: ago(st.lastOk) }) + (st.pending ? ' · ' + t('syncPending', { n: st.pending }) : '');
   return `<div class="rowbtn" style="cursor:default"><span class="ii"${st.lastErr && !st.busy ? '' : ' style="background:var(--accent-soft);color:var(--accent)"'}>${icon('cloud')}</span><span class="tt"><b>${esc(u.name)}${u.role === 'owner' ? ` <small class="pill">${esc(t('owner'))}</small>` : ''}</b><span><bdi>@${esc(u.username || '')}</bdi> · <span id="cLine">${esc(line)}</span></span></span><button class="btn" id="cNow" style="min-height:38px;padding:0 14px">${icon('cloud')}${esc(t('syncNow'))}</button></div>
     ${u.role === 'owner' ? `<button class="rowbtn" id="cMembers"><span class="ii">${icon('users')}</span><span class="tt"><b>${t('members')}</b><span>${esc(t('membersD'))}</span></span>${CL.pending ? `<span class="badge">${CL.pending}</span>` : ''}${chev}</button>` : ''}
+    <button class="rowbtn" id="cStore"><span class="ii">${icon('image')}</span><span class="tt"><b>${t('cloudImgs')}</b><span id="cStoreLine">${esc(storeLine())}</span></span>${chev}</button>
     <button class="rowbtn" id="cMail"><span class="ii">${icon('cloud')}</span><span class="tt"><b>${t('recEmail')}</b><span>${u.email ? `<bdi>${esc(u.email)}</bdi>` : esc(t('recEmailNone'))}</span></span>${chev}</button>
     <button class="rowbtn" id="cPass"><span class="ii">${icon('lock')}</span><span class="tt"><b>${t('changePass')}</b></span>${chev}</button>
     <button class="rowbtn" id="cOut"><span class="ii">${icon('logout')}</span><span class="tt"><b>${t('signOut')}</b><span>${esc(t('signOutD'))}</span></span></button>`;
@@ -1043,6 +1141,8 @@ function bindCloud() {
   $('#cMembers')?.addEventListener('click', membersSheet);
   $('#cPass')?.addEventListener('click', passwordSheet);
   $('#cMail')?.addEventListener('click', recoverySheet);
+  $('#cStore')?.addEventListener('click', storageSheet);
+  if (Date.now() - (Sync.storageInfo().checked || 0) > 60000) Sync.storage().catch(() => {});
   $('#cOut')?.addEventListener('click', async () => { if (await ask(t('signOut'), t('signOutB'), t('signOut'))) { await Sync.signOut(); location.reload(); } });
   if (Sync.user()?.role === 'owner') Sync.users().then(us => { const n = us.filter(u => u.status === 'pending').length; if (n !== CL.pending) { CL.pending = n; if (S.view === 'more') renderMore(); } }).catch(() => {});
 }
@@ -1146,11 +1246,12 @@ async function openNotification(n) {
       break;
     }
     case 'signup': case 'reset': go('more'); if (owner) setTimeout(membersSheet, 220); break;
+    case 'storage_full': go('more'); setTimeout(storageSheet, 220); break;
     case 'orig_req': go('log'); toast(t('sendingAtt'), 'upload'); Sync.serveInbox(true).catch(e => toast(e.message, 'info')); break;
     default: go('log');
   }
 }
-const NICON = { tag: 'users', signup: 'user', approved: 'check', reset: 'lock', orig_req: 'upload' };
+const NICON = { storage_full: 'cloud', tag: 'users', signup: 'user', approved: 'check', reset: 'lock', orig_req: 'upload' };
 function onNotify(ns) {
   const n = ns[0]; if (!n) return;
   toast(n.title + (n.body ? ' — ' + n.body : ''), NICON[n.kind] || 'bell');
@@ -1255,7 +1356,7 @@ function renderAll() { renderTop(); renderLog(); renderCal(); renderProg(); rend
     await load();
   } catch (e) { $('#vLog').innerHTML = `<div class="sec"><div class="empty">${icon('info')}<b>Storage</b>${esc(t('storageBlocked'))}</div></div>`; return; }
   setupUpdates();
-  const u = await Sync.init({ t, toast, original, onRemote: async () => { await load(); if (!document.body.classList.contains('gated')) renderAll(); }, onInbox: inboxBar, onOriginal: () => {}, onNotify, onSignedOut: () => location.reload(), onUnread: paintBell, onOpen: openNotification });
+  const u = await Sync.init({ t, toast, original, compress: compressImage, onStorage, onRemote: async () => { await load(); if (!document.body.classList.contains('gated')) renderAll(); }, onInbox: inboxBar, onOriginal: () => {}, onNotify, onSignedOut: () => location.reload(), onUnread: paintBell, onOpen: openNotification });
   if (!u || u.status !== 'approved') { await gate(); await load(); }
   else Sync.refreshMe().catch(() => {});
   renderAll(); go(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'log', false);

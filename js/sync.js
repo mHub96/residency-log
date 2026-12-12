@@ -5,8 +5,10 @@
 // • Remembered phones: each sign-in stores a private key for that account on this phone (kept after signing out), which lets
 //   "Forgot password" reset the password right here. The owner is notified.
 // • Shared activities: tagging people adds the activity to their logs. Any member can edit it; deleting it removes it from
-//   your log only (and your tag). Attachments stay on the phone they were added from; teammates' phones fetch them
-//   automatically through a short-lived relay and keep their own copy.
+//   your log only (and your tag). Images get a compressed, high-resolution cloud copy (2 GB shared) so teammates can open
+//   them while the uploader's phone is off; teammates' phones download and keep their own copy. When the cloud is full,
+//   images stay on the phone they were added from (relayed on request, as for other files) and upload — oldest first —
+//   as soon as space frees up.
 // • Push notifications: tags, sign-ups, approvals, password resets and attachment requests.
 import * as db from './db.js';
 
@@ -106,6 +108,7 @@ export async function syncNow() {
         if (!res.more && !res.conflicts?.length && !queued()) break;
       }
       await pushThumbs();
+      pumpUploads();
       await serveInbox(false).catch(() => {});
       await fetchShared().catch(() => {});
       await pollWaiting().catch(() => {});
@@ -132,10 +135,13 @@ async function apply(res) {
     for (const f of res.files) {
       if (outbox.files[f.id]) continue;
       const cur = await db.get('files', f.id);
-      if (cur && (!cur.origin || cur.origin === device()) && (!f.owner || f.owner === me())) continue;   // our own attachment on this phone
-      const rec = { ...(cur || {}), id: f.id, ...f.meta, origin: f.device || 'unknown', owner: f.owner, handle: null, thumb: cur?.thumb || null };
+      if (cur && (!cur.origin || cur.origin === device()) && (!f.owner || f.owner === me())) {   // our own attachment on this phone
+        if ((cur.cloud || false) !== f.cloud && !(cur.cloud === 'skip' && !f.cloud)) await db.rawPut('files', { ...cur, cloud: f.cloud });
+        continue;
+      }
+      const rec = { ...(cur || {}), id: f.id, ...f.meta, origin: f.device || 'unknown', owner: f.owner, handle: null, thumb: cur?.thumb || null, cloud: f.cloud === true };
       if (!rec.thumb && f.thumb) rec.thumb = await fetchThumb(f.id).catch(() => null);
-      if (!cur || JSON.stringify(metaOf(cur)) !== JSON.stringify(metaOf(rec)) || (!cur.thumb && rec.thumb)) { await db.rawPut('files', rec); changed = true; }
+      if (!cur || JSON.stringify(metaOf(cur)) !== JSON.stringify(metaOf(rec)) || (!cur.thumb && rec.thumb) || !!cur.cloud !== rec.cloud) { await db.rawPut('files', rec); changed = true; }
     }
     if (gone.length) { // attachments of activities that left my log, unless another of my activities still uses them
       const still = new Set((await db.all('acts')).flatMap(a => a.files || []));
@@ -167,9 +173,48 @@ async function fetchShared() {
   for (const f of await db.all('files')) {
     if (f.blob || !f.owner || f.owner === me() || fetched.has(f.id)) continue;
     fetched.add(f.id);
+    if (f.cloud) { fromCloud(f, true).catch(() => fetched.delete(f.id)); continue; }
     requestOriginal(f, { keep: true }).catch(() => fetched.delete(f.id));
   }
 }
+
+/* ---------------- cloud copies of my images ---------------- */
+// Oldest first, so images that waited while the cloud was full go up before new ones.
+let store = { used: 0, quota: 0, full: false, checked: 0 }, pumping = false;
+export const storageInfo = () => store;
+export async function storage() { const r = await call('/api/storage'); store = { ...r, checked: now() }; H.onStorage?.(store); return store; }
+async function myUploads() {
+  const list = (await db.all('files')).filter(f => f.image && !f.cloud && (!f.owner || f.owner === me()) && (!f.origin || f.origin === device()));
+  return list.sort((a, b) => (a.added || a.lastModified || 0) - (b.added || b.lastModified || 0));
+}
+export const waitingUploads = async () => (await myUploads()).length;
+async function pumpUploads() {
+  if (pumping || !isApproved()) return; pumping = true;
+  try {
+    let list = await myUploads(); if (!list.length) return;
+    if (store.full && now() - store.checked < 5 * 60000) return;   // full: look again every few minutes
+    if (store.full || !store.checked) { await storage(); if (store.full) return; }
+    for (const f of list) {
+      if (outbox.files[f.id]) continue;            // its metadata goes first
+      const src = f.blob || await H.original?.(f, false); if (!src) continue;   // not reachable without asking (re-pick) — skip
+      const up = await H.compress?.(src) || src;
+      try {
+        const r = await call(`/api/cloud/${encodeURIComponent(f.id)}`, { method: 'PUT', body: up, raw: true, headers: { 'Content-Type': up.type || 'image/jpeg' } });
+        store = { used: r.used, quota: r.quota, full: r.full, checked: now() };
+        const cur = await db.get('files', f.id); if (cur) { applying = true; try { await db.rawPut('files', { ...cur, cloud: r.freed ? 'freed' : true }); } finally { applying = false; } }
+      } catch (e) {
+        if (e.code === 'storage_full') { store = { ...store, full: true, checked: now() }; H.onStorage?.(store); return; }
+        if (e.status === 403 || e.status === 413) { const cur = await db.get('files', f.id); if (cur) { applying = true; try { await db.rawPut('files', { ...cur, cloud: e.status === 413 ? 'skip' : cur.cloud }); } finally { applying = false; } } continue; }
+        return;   // offline etc.: next sync
+      }
+    }
+    H.onStorage?.(store);
+  } catch {} finally { pumping = false; }
+}
+// owner
+export const cloudList = () => call('/api/cloud');
+export const cloudFile = async id => (await call(`/api/cloud/${encodeURIComponent(id)}`, { raw: 'response' })).blob();
+export async function cloudFree(ids) { const r = await call('/api/cloud/free', { method: 'POST', body: { ids } }); store = { ...r, checked: now() }; H.onStorage?.(store); schedule(500); return r; }
 
 /* ---------------- account ---------------- */
 async function start(r) {
@@ -243,8 +288,22 @@ export const thumbOf = (_userId, fileId) => fetchThumb(fileId);
 const relayed = new Map();
 export const relayedFile = id => relayed.get(id) || null;
 export const isRemote = r => !!sess && !!r && !r.blob && ((r.origin && r.origin !== device()) || (r.owner && r.owner !== me()));
+export async function fromCloud(r, keep = true) {
+  const res = await call(`/api/cloud/${encodeURIComponent(r.id)}`, { raw: 'response' });
+  const blob = await res.blob(), type = blob.type || res.headers.get('Content-Type') || 'image/jpeg';
+  const name = /jpe?g$/i.test(type) && !/\.jpe?g$/i.test(r.name || '') ? (r.name || 'image').replace(/\.[^.]+$/, '') + '.jpg' : (r.name || 'image.jpg');
+  const file = new File([blob], name, { type }); relayed.set(r.id, file);
+  const rec = await db.get('files', r.id);
+  if (rec && keep) { applying = true; try { await db.rawPut('files', { ...rec, blob: file, cloud: true }); } finally { applying = false; } H.onRemote?.(); }
+  H.onOriginal?.(r.id);
+  return file;
+}
 export function requestOriginal(r, { keep = false } = {}) {
   if (relayed.has(r.id)) return Promise.resolve(relayed.get(r.id));
+  if (r.cloud) return fromCloud(r, true).catch(e => { if (e.code === 'offline') throw e; return relayRequest(r, { keep }); });
+  return relayRequest(r, { keep });
+}
+function relayRequest(r, { keep = false } = {}) {
   return new Promise(async (resolve, reject) => {
     try {
       const res = await call('/api/originals', { method: 'POST', body: { file: r.id } });

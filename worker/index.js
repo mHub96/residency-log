@@ -10,11 +10,15 @@
 // • Shared activities: one row per activity. Its members are its creator plus everyone tagged in it. Any member can edit
 //   (latest edit wins) and the change reaches every member. Deleting removes the activity only from that member's log and
 //   removes their tag; tagging them again brings it back. Being tagged adds the activity to your log and notifies you.
-// • Attachments: metadata + small thumbnails here; originals stay on the device they were added from and are relayed on request.
+// • Attachments: metadata + small thumbnails here. Images also get a compressed, high-resolution cloud copy (up to 2 GB in all,
+//   spread over the image databases IMG1…IMG5) so teammates can open them while the uploader's phone is off. When the cloud is
+//   full, new images stay on the phone and are relayed on request as before; the owner is warned to back up and free space.
+//   Other files (and images while the cloud is full) stay on the device they were added from and are relayed on request.
 // • Push: standard Web Push (VAPID). Pushes carry no payload; the app's service worker fetches the notification text.
 
 const DAY = 864e5, SESSION_DAYS = 90, RELAY_TTL = 3600, MAX_ORIGINAL = 24 * 1024 * 1024, MAX_THUMB = 400 * 1024;
 const enc = new TextEncoder();
+const CLOUD_QUOTA = 2 * 1024 ** 3, SHARD_CAP = 450 * 1000 ** 2, PART = 1900000, MAX_CLOUD = 24 * 1024 * 1024;
 
 export default {
   async fetch(req, env, ctx) {
@@ -276,6 +280,54 @@ async function route(req, env, url, ctx) {
     return new Response(new Uint8Array(r.data), { headers: { 'Content-Type': r.type || 'image/jpeg', 'Cache-Control': 'private, max-age=86400' } });
   }
 
+  /* ---------- cloud copies of images ---------- */
+  if (p === '/api/storage' && m === 'GET') { const c = await auth(req, env); return json(await storage(env, c)); }
+  const cm = p.match(/^\/api\/cloud\/([\w.-]+)$/);
+  if (cm && m === 'PUT') {
+    const c = await auth(req, env), id = cm[1];
+    const f = await env.DB.prepare('SELECT user_id FROM files WHERE id=?').bind(id).first();
+    if (!f || f.user_id !== c.user.id) fail(403, 'forbidden');
+    await ensureCloud(env);
+    const had = await env.DB.prepare('SELECT shard FROM cloud WHERE file_id=?').bind(id).first();   // shard -1: freed by the owner after a backup — not uploaded again
+    if (had) return json({ ok: true, already: true, freed: had.shard < 0, ...(await storage(env, c)) });
+    const len = +req.headers.get('Content-Length') || 0; if (len > MAX_CLOUD) fail(413, 'too_big', 'Image larger than 24 MB');
+    const buf = await req.arrayBuffer(); if (!buf.byteLength || buf.byteLength > MAX_CLOUD) fail(413, 'too_big', 'Image larger than 24 MB');
+    const sh = await pickShard(env, buf.byteLength);
+    if (sh < 0) {   // full: the image stays on the phone; warn the owner (once per full period) and the uploader
+      await env.DB.prepare("INSERT INTO counter (k,v) VALUES ('full_need',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(buf.byteLength).run();
+      await warnFull(env, ctx, c.user); const st = await storage(env, c); return json({ error: 'storage_full', message: 'Cloud image storage is full', ...st }, 507);
+    }
+    const S = shards(env)[sh]; await ensureShard(S);
+    const parts = Math.ceil(buf.byteLength / PART);
+    await S.batch([S.prepare('DELETE FROM blobs WHERE id=?').bind(id), ...Array.from({ length: parts }, (_, i) => S.prepare('INSERT INTO blobs (id,part,data) VALUES (?,?,?)').bind(id, i, buf.slice(i * PART, (i + 1) * PART)))]);
+    await env.DB.batch([
+      env.DB.prepare('INSERT OR REPLACE INTO cloud (file_id,shard,size,parts,type,created) VALUES (?,?,?,?,?,?)').bind(id, sh, buf.byteLength, parts, req.headers.get('Content-Type') || 'image/jpeg', now()),
+      env.DB.prepare('UPDATE files SET rev=? WHERE id=?').bind(await nextRev(env), id)
+    ]);
+    return json({ ok: true, ...(await storage(env, c)) });
+  }
+  if (cm && m === 'GET') {
+    const c = await auth(req, env), id = cm[1];
+    if (!await canSeeFile(env, c, id)) fail(404, 'not_found');
+    await ensureCloud(env);
+    const r = await env.DB.prepare('SELECT * FROM cloud WHERE file_id=? AND shard>=0').bind(id).first(); if (!r) fail(404, 'not_in_cloud', 'Not in the cloud');
+    const S = shards(env)[r.shard]; if (!S) fail(404, 'not_in_cloud');
+    const { results } = await S.prepare('SELECT data FROM blobs WHERE id=? ORDER BY part').bind(id).all();
+    if (results.length !== r.parts) fail(404, 'not_in_cloud', 'Cloud copy incomplete');
+    return new Response(new Blob(results.map(x => new Uint8Array(x.data))), { headers: { 'Content-Type': r.type || 'image/jpeg', 'Cache-Control': 'private, max-age=604800' } });
+  }
+  if (p === '/api/cloud' && m === 'GET') {   // owner: everything in the cloud, for backups
+    const c = await auth(req, env); if (c.user.role !== 'owner') fail(403, 'forbidden'); await ensureCloud(env);
+    const { results } = await env.DB.prepare('SELECT c.file_id id, c.size, c.type, c.created, f.meta, f.user_id, u.name owner FROM cloud c LEFT JOIN files f ON f.id=c.file_id LEFT JOIN users u ON u.id=f.user_id WHERE c.shard>=0 ORDER BY c.created').all();
+    return json({ items: results.map(r => ({ id: r.id, size: r.size, type: r.type, created: r.created, name: (parse(r.meta) || {}).name || r.id, owner: r.owner || '' })), ...(await storage(env, c)) });
+  }
+  if (p === '/api/cloud/free' && m === 'POST') {   // owner: remove cloud copies (after backing them up); phones keep theirs
+    const c = await auth(req, env); if (c.user.role !== 'owner') fail(403, 'forbidden');
+    const b = await body(req), ids = [...new Set((b.ids || []).map(String))].slice(0, 2000); let n = 0;
+    for (const id of ids) n += await dropCloud(env, id);
+    return json({ ok: true, freed: n, ...(await storage(env, c)) });
+  }
+
   /* ---------- originals: relayed from the device that holds them ---------- */
   if (p === '/api/originals' && m === 'POST') {
     const c = await auth(req, env), b = await body(req), fileId = String(b.file || '');
@@ -379,6 +431,7 @@ async function saveFile(env, c, f, rev) {
     if (!cur || cur.user_id !== c.user.id) return;
     const used = await env.DB.prepare('SELECT 1 FROM act_files af JOIN act_members m ON m.act_id=af.act_id AND m.removed=0 WHERE af.file_id=?').bind(id).first();
     if (used) return;   // still in someone's log
+    await dropCloud(env, id, true);
     await env.DB.batch([env.DB.prepare('DELETE FROM files WHERE id=?').bind(id), env.DB.prepare('DELETE FROM thumbs WHERE id=?').bind(id)]);
     return;
   }
@@ -409,9 +462,62 @@ async function pull(env, who, since) {
   const capped = a.results.length === LIM;
   const acts = a.results.map(r => r.removed ? { id: r.id, deleted: true, rev: r.rev } : { id: r.id, data: parse(r.data), updated: r.updated, rev: r.rev });
   // attachments of my activities that changed, or of activities that just (re)appeared in my log
-  const f = await env.DB.prepare('SELECT DISTINCT f.id, f.user_id, f.meta, f.device_id, f.has_thumb, f.updated, f.rev FROM files f JOIN act_files af ON af.file_id = f.id JOIN act_members m ON m.act_id = af.act_id AND m.user_id = ? AND m.removed = 0 WHERE f.rev > ? OR m.rev > ?').bind(who, since, since).all();
-  const files = f.results.map(r => ({ id: r.id, owner: r.user_id, meta: parse(r.meta), device: r.device_id, thumb: !!r.has_thumb, updated: r.updated }));
+  await ensureCloud(env);
+  const f = await env.DB.prepare('SELECT DISTINCT f.id, f.user_id, f.meta, f.device_id, f.has_thumb, f.updated, f.rev, (SELECT CASE WHEN c.shard>=0 THEN 1 ELSE 2 END FROM cloud c WHERE c.file_id = f.id) cloud FROM files f JOIN act_files af ON af.file_id = f.id JOIN act_members m ON m.act_id = af.act_id AND m.user_id = ? AND m.removed = 0 WHERE f.rev > ? OR m.rev > ?').bind(who, since, since).all();
+  const files = f.results.map(r => ({ id: r.id, owner: r.user_id, meta: parse(r.meta), device: r.device_id, thumb: !!r.has_thumb, cloud: r.cloud === 1 ? true : r.cloud === 2 ? 'freed' : false, updated: r.updated }));
   const state = s.results.map(r => ({ k: r.k, v: parse(r.v), updated: r.updated }));
   const rev = capped ? a.results.at(-1).rev - 1 : top.results[0].v;
   return { rev, more: capped, acts, files, state, people: ppl.results };
+}
+
+/* ------------------------------------------------------------------ cloud image storage */
+const shards = env => [env.IMG1, env.IMG2, env.IMG3, env.IMG4, env.IMG5].filter(Boolean);
+let cloudReady = false; const shardReady = new WeakSet();
+async function ensureCloud(env) {
+  if (cloudReady) return;
+  await env.DB.batch([
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS cloud (file_id TEXT PRIMARY KEY, shard INTEGER NOT NULL, size INTEGER NOT NULL, parts INTEGER NOT NULL, type TEXT, created INTEGER NOT NULL)'),
+    env.DB.prepare("INSERT OR IGNORE INTO counter VALUES ('full_since', 0)")
+  ]);
+  cloudReady = true;
+}
+async function ensureShard(S) { if (shardReady.has(S)) return; await S.prepare('CREATE TABLE IF NOT EXISTS blobs (id TEXT NOT NULL, part INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (id, part))').run(); shardReady.add(S); }
+const quotaOf = env => Math.min(+env.CLOUD_QUOTA_BYTES || CLOUD_QUOTA, shards(env).length * SHARD_CAP);   // CLOUD_QUOTA_BYTES: testing only
+async function usage(env) {
+  await ensureCloud(env);
+  const { results } = await env.DB.prepare('SELECT shard, SUM(size) n FROM cloud WHERE shard>=0 GROUP BY shard').all();
+  const per = shards(env).map((_, i) => results.find(r => r.shard === i)?.n || 0);
+  return { per, used: per.reduce((a, b) => a + b, 0) };
+}
+async function pickShard(env, size) {
+  const { per, used } = await usage(env);
+  if (!per.length || used + size > quotaOf(env)) return -1;
+  let best = -1; per.forEach((n, i) => { if (n + size <= SHARD_CAP && (best < 0 || n < per[best])) best = i; });
+  return best;
+}
+async function storage(env, c) {
+  const { used } = await usage(env), quota = quotaOf(env);
+  const fs_ = (await env.DB.prepare("SELECT v FROM counter WHERE k='full_since'").first())?.v || 0;
+  const need = (await env.DB.prepare("SELECT v FROM counter WHERE k='full_need'").first())?.v || 0;
+  const full = fs_ > 0 && quota - used < need;   // stays "full" until the image that didn't fit would fit
+  if (fs_ && !full) await env.DB.prepare("UPDATE counter SET v=0 WHERE k='full_since'").run();
+  return { used, quota, full, fullSince: full ? fs_ : 0 };
+}
+async function warnFull(env, ctx, user) {
+  let since = (await env.DB.prepare("SELECT v FROM counter WHERE k='full_since'").first())?.v || 0;
+  if (!since) { since = now(); await env.DB.prepare("UPDATE counter SET v=? WHERE k='full_since'").bind(since).run(); }
+  const own = await owners(env), told = async u => !!(await env.DB.prepare("SELECT 1 FROM notifications WHERE user_id=? AND kind='storage_full' AND created>=?").bind(u, since).first());
+  const o = []; for (const u of own) if (!await told(u)) o.push(u);
+  if (o.length) await notify(env, ctx, o, 'storage_full', 'Cloud image storage is full', 'Back up the cloud images and free some space. Until then new images stay on the phones they were added from.', { open: 'storage' });
+  if (!own.includes(user.id) && !await told(user.id)) await notify(env, ctx, [user.id], 'storage_full', 'Cloud storage is full', 'New images stay on this phone for now — keep them backed up. They upload automatically once space frees up.', { open: 'storage' });
+}
+async function dropCloud(env, id, quiet) {
+  await ensureCloud(env);
+  const r = await env.DB.prepare('SELECT shard FROM cloud WHERE file_id=?').bind(id).first(); if (!r) return 0;
+  if (r.shard < 0 && !quiet) return 0;
+  const S = shards(env)[r.shard]; if (S) { await ensureShard(S); await S.prepare('DELETE FROM blobs WHERE id=?').bind(id).run(); }
+  if (quiet) await env.DB.prepare('DELETE FROM cloud WHERE file_id=?').bind(id).run();   // the file itself is gone
+  else await env.DB.prepare('UPDATE cloud SET shard=-1, size=0, parts=0 WHERE file_id=?').bind(id).run();   // keep a marker so it isn't uploaded again
+  if (!quiet) await env.DB.prepare('UPDATE files SET rev=? WHERE id=?').bind(await nextRev(env), id).run();
+  return 1;
 }
