@@ -6,6 +6,16 @@
 //   The cat that pushed it sits in its place looking sorry; tap or pet it and a magical smoke billows,
 //   the element is put back underneath, and only then the smoke clears.
 
+const ALIEN_SVG = `<svg viewBox="0 0 120 110" overflow="visible">
+        <g class="al-body"><path d="M60 6C48 18 34 30 30 46c-3 12-2 24 2 34l-6 8 9-2-2 12 8-9 2 11 6-10 5 12 4-12 5 12 4-11 6 10 2-12 8 9-2-12 9 2-6-8c4-10 5-22 2-34C86 30 72 18 60 6z" fill="#0b0609"/>
+          <path d="M34 34l-10-8 6 12-12-2 13 8M86 34l10-8-6 12 12-2-13 8M48 14l-6-10 2 12M72 14l6-10-2 12" stroke="#0b0609" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <path d="M57 22l3-10 3 10-1 20h-4z" fill="#ff2e6e"/><path d="M59 33l1-3 1 3-1 3z" fill="#0b0609"/>
+          <path d="M32 50l5-6h46l5 6-7 14H39z" fill="#ff2e6e" stroke="#7a0f33" stroke-width="2"/><path d="M38 50h44" stroke="#ffd0de" stroke-width="1.6" opacity=".55"/>
+          <path class="al-iris" d="M43 70l5 7-5 7-3-7z" fill="#ff2e6e"/><path class="al-iris" d="M77 70l3 7-3 7-5-7z" fill="#ff2e6e"/>
+          <circle cx="44" cy="74" r="1.2" fill="#fff"/><circle cx="76" cy="74" r="1.2" fill="#fff"/>
+          <path d="M22 18l6 6-8-2zM98 14l-5 7 8-3z" fill="#0b0609"/></g>
+        <g class="al-arm2"><path d="M4 58l8-8 10 2 4 10-2 14-6 6-2-6-4 4-1-7-6 3 3-8-5-2 5-4z" fill="#0b0609"/><ellipse cx="14" cy="62" rx="3" ry="5" fill="#ff2e6e"/></g>
+        <g class="al-arm"><path d="M116 58l-8-8-10 2-4 10 2 14 6 6 2-6 4 4 1-7 6 3-3-8 5-2-5-4z" fill="#0b0609"/><ellipse cx="106" cy="62" rx="3" ry="5" fill="#ff2e6e"/></g></svg>`;
 const VARIANTS = [
   { body: '#f2a547', dark: '#d07a26', light: '#ffe7c4', iris: '#86c440', pat: 'tabby' },
   { body: '#a7b0ba', dark: '#737d88', light: '#eff1f3', iris: '#f2c14e', pat: 'tabby' },
@@ -173,7 +183,7 @@ const isLonely = () => enabled && maxCats === 1 && cats.length === 1;
 const onSettings = () => { const v = document.querySelector('#vMore'); return !!v && !v.hidden; };
 const drop = k => { fallen = fallen.filter(x => x !== k); };
 const isFallen = el => fallen.some(k => k.el === el || k.el.contains(el) || el.contains(k.el));
-let nextImp = Date.now() + rand(150000, 300000), kidnap = false;   // the impostor strikes now and then, one at a time
+let nextImp = Date.now() + rand(45000, 110000), kidnap = false;   // the impostor strikes now and then, one at a time
 let lastRampage = 0, partying = false, lastParty = Date.now() - 45000;
 let brawling = false, lastBrawl = Date.now() - 25000;   // fights: one at a time, at least 40 s apart
 let fiddler = null, lastFiddle = 0, minusLessons = 0;   // settings mischief: who is pressing, when, and how often '−' cost a friend
@@ -285,16 +295,7 @@ class Cat {
       // the disguise glitches… and comes off
       this.el.classList.add('glitch'); if (Sound.on) Sound.growl(); await sleep(750);
       al = document.createElement('div'); al.className = 'alien' + (this.left ? ' left' : '');
-      al.innerHTML = `<svg viewBox="0 0 120 110" overflow="visible">
-        <g class="al-body"><path d="M60 6C48 18 34 30 30 46c-3 12-2 24 2 34l-6 8 9-2-2 12 8-9 2 11 6-10 5 12 4-12 5 12 4-11 6 10 2-12 8 9-2-12 9 2-6-8c4-10 5-22 2-34C86 30 72 18 60 6z" fill="#0b0609"/>
-          <path d="M34 34l-10-8 6 12-12-2 13 8M86 34l10-8-6 12 12-2-13 8M48 14l-6-10 2 12M72 14l6-10-2 12" stroke="#0b0609" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-          <path d="M57 22l3-10 3 10-1 20h-4z" fill="#ff2e6e"/><path d="M59 33l1-3 1 3-1 3z" fill="#0b0609"/>
-          <path d="M32 50l5-6h46l5 6-7 14H39z" fill="#ff2e6e" stroke="#7a0f33" stroke-width="2"/><path d="M38 50h44" stroke="#ffd0de" stroke-width="1.6" opacity=".55"/>
-          <path class="al-iris" d="M43 70l5 7-5 7-3-7z" fill="#ff2e6e"/><path class="al-iris" d="M77 70l3 7-3 7-5-7z" fill="#ff2e6e"/>
-          <circle cx="44" cy="74" r="1.2" fill="#fff"/><circle cx="76" cy="74" r="1.2" fill="#fff"/>
-          <path d="M22 18l6 6-8-2zM98 14l-5 7 8-3z" fill="#0b0609"/></g>
-        <g class="al-arm2"><path d="M4 58l8-8 10 2 4 10-2 14-6 6-2-6-4 4-1-7-6 3 3-8-5-2 5-4z" fill="#0b0609"/><ellipse cx="14" cy="62" rx="3" ry="5" fill="#ff2e6e"/></g>
-        <g class="al-arm"><path d="M116 58l-8-8-10 2-4 10 2 14 6 6 2-6 4 4 1-7 6 3-3-8 5-2-5-4z" fill="#0b0609"/><ellipse cx="106" cy="62" rx="3" ry="5" fill="#ff2e6e"/></g></svg>`;
+      al.innerHTML = ALIEN_SVG;
       al.style.left = this.x + 'px'; al.style.top = this.y + 'px'; layer.append(al);
       this.el.style.visibility = 'hidden'; this.hush();
       al.animate([{ transform: 'translate(-50%,-100%) scale(.5,.2)', opacity: 0 }, { transform: 'translate(-50%,-100%) scale(1.15,1.1)', opacity: 1, offset: .6 }, { transform: 'translate(-50%,-100%) scale(1)' }], { duration: 420, easing: 'ease-out' });
@@ -358,7 +359,7 @@ class Cat {
       if (outcome === 'tapped') { al.classList.add('scared'); if (Sound.on) Sound.growl(true); drop(); calm(); await runOff(.5, false); }
       else if (outcome === 'caught') {
         // the fight: real cats on one side, the impostor on the other
-        const team = chasers.filter(c => c.alive), win = team.length + 1 > 4;   // more than 4 cats (counting the one it grabbed) beat it
+        const team = chasers.filter(c => c.alive), win = team.length + 1 > 4 && Math.random() < .7;   // more than 4 cats (counting the one it grabbed) usually beat it — not always
         [al, v.el, ...team.map(c => c.el)].forEach(e => { e.style.visibility = 'hidden'; }); v.hush(); team.forEach(c => c.hush());
         await dustUp(A.x, A.y - 30, [...team.map(c => c.v), { body: '#5b2d83', dark: '#2a1240', light: '#7d4bab' }], [v, ...team]);
         team.forEach((c, i) => { const ang = i / Math.max(1, team.length) * Math.PI * 2; c.x = A.x + Math.cos(ang) * 70; c.y = Math.max(bounds().y0 + 40, Math.min(bounds().y1, A.y + Math.sin(ang) * 30)); c.left = c.x > A.x; c.draw(); c.el.style.visibility = ''; });
@@ -384,7 +385,7 @@ class Cat {
       chasers.forEach(c => { if (c.mode === 'chase') c.mode = null; c.el.style.visibility = ''; });
     } finally {
       al?.remove(); this.el.classList.remove('glitch');
-      kidnap = false; nextImp = Date.now() + rand(150000, 330000);
+      kidnap = false; nextImp = Date.now() + rand(60000, 150000);
       // the impostor is gone for good; so is the cat it carried off, unless she was rescued. New cats come to fill the gaps.
       const gone = [this]; if (!rescued && v.mode === 'taken') gone.push(v);
       for (const c of gone) { const i = cats.indexOf(c); if (i >= 0) cats.splice(i, 1); c.remove(); }
@@ -719,7 +720,8 @@ class Cat {
         else if (wild && wildOf(this).length && Date.now() - lone.since > 55000 && Date.now() - lastRampage > 45000 && Math.random() < .55 && !busy()) await this.rampage();
         else if (wild && Math.random() < .6 && !busy()) await this.push(true);
         else if (wantsToFiddle() && (catControl()?.kind === 'three' || Math.random() < .6)) await this.fiddle();
-        else if (cats.length > 1 && Date.now() > nextImp && Math.random() < .35 && this.prey()) await this.impostor();
+        else if (cats.length >= 12 && !matchOn && nextMatch && Date.now() > nextMatch && !busy() && !kidnap && !brawling && !partying && cats.every(c => c === this || !c.mode) && Math.random() < .5) { football(); await sleep(800); }
+        else if (cats.length > 1 && Date.now() > nextImp && Math.random() < .5 && this.prey()) await this.impostor();
         else if (cats.length > 3 && Math.random() < .12 && this.guests()) await this.teaParty();
         else if (cats.length > 1 && Math.random() < .16 && this.rival()) await this.brawl();
         else if (r < .24) await this.wander();
@@ -804,7 +806,7 @@ function repairAll() {
   const cs = cracks; cracks = [];
   cs.forEach((c, i) => setTimeout(() => { c.classList.add('heal'); setTimeout(() => c.remove(), 700); }, 200 + i * 90));
 }
-function smoke(r) {
+function smoke(r, parent) {
   const s = document.createElement('div'); s.className = 'smoke';
   const pad = 26; Object.assign(s.style, { left: (r.left - pad) + 'px', top: (r.top - pad) + 'px', width: (r.width + pad * 2) + 'px', height: (r.height + pad * 2) + 'px' });
   const w = r.width + pad * 2, h = r.height + pad * 2, size = Math.max(56, Math.min(150, Math.sqrt(w * h) / 2.1));
@@ -815,7 +817,7 @@ function smoke(r) {
     html += `<i style="--x:${x}px;--y:${y}px;--s:${size * rand(.85, 1.25)}px;--d:${rand(0, .18)}s;--r:${rand(-40, 40)}deg;--dx:${(x - w / 2) * .5}px;--dy:${(y - h / 2) * .4 - rand(20, 50)}px"></i>`;
   }
   for (let k = 0; k < Math.min(26, 8 + cols * rows / 2); k++) html += `<b style="--x:${rand(0, w)}px;--y:${rand(0, h)}px;--d:${rand(.2, 1.3)}s"></b>`;
-  s.innerHTML = html; layer.append(s); setTimeout(() => s.remove(), 2800);
+  s.innerHTML = html; (parent || layer).append(s); setTimeout(() => s.remove(), 2800);
 }
 // the dust cloud of a cartoon fight (~2.8 s): limbs poke out and snap back, tools and stars fly off, "#@!" pops up
 const BITS = {
@@ -830,7 +832,7 @@ const BITS = {
   fish: () => `<svg viewBox="0 0 46 22"><path d="M4 11h30M10 5v12M16 4v14M22 5v12M28 6v10" stroke="#9aa3ad" stroke-width="3.4" stroke-linecap="round"/><path d="M4 11h30M10 5v12M16 4v14M22 5v12M28 6v10" stroke="#e9edf2" stroke-width="2" stroke-linecap="round"/><path d="M34 11l9-7v14z" fill="#e9edf2" stroke="#9aa3ad"/><circle cx="6" cy="11" r="4" fill="#e9edf2" stroke="#9aa3ad"/></svg>`,
   boot: () => `<svg viewBox="0 0 36 36"><path d="M8 3h11v18l12 5v7H5V22z" fill="#6b4a2f" stroke="#3a2718" stroke-width="1.2"/></svg>`
 };
-async function dustUp(x, y, coats, pair) {
+async function dustUp(x, y, coats, pair, parent) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches, dur = reduced ? 1700 : 2900;
   const cl = document.createElement('div'); cl.className = 'brawl' + (reduced ? ' still' : ''); cl.style.left = x + 'px'; cl.style.top = y + 'px';
   const puffs = [];
@@ -838,7 +840,7 @@ async function dustUp(x, y, coats, pair) {
   puffs.push([0, 0, 96]);
   const lay = cls => puffs.map(([px, py, sz]) => `<i class="${cls}" style="--x:${px.toFixed(1)}px;--y:${py.toFixed(1)}px;--s:${sz.toFixed(1)}px;--d:${rand(0, .4).toFixed(2)}s"></i>`).join('');
   cl.innerHTML = `<div class="roll">${lay('o')}${lay('f')}<svg class="lines" viewBox="-110 -80 220 160"><path d="M-96-34q-12 14-6 30M96-30q12 14 6 30M-84 40q-10 10-4 20M88 38q10 10 4 22M-30-74q-14-2-24 6M34-72q14-2 24 6"/></svg></div>`;
-  layer.append(cl);
+  (parent || layer).append(cl);
   if (Sound.on) Sound.scratch();
   const t0 = performance.now(), tools = ['pan', 'hammer', 'wrench', 'rolling', 'fish', 'boot'], body = ['paw', 'paw', 'leg', 'leg', 'tail'];
   let n = 0;
@@ -857,7 +859,7 @@ async function dustUp(x, y, coats, pair) {
     if (Sound.on && n % 5 === 2) Sound.scratch();
     n++; await sleep(reduced ? 170 : rand(70, 130));
   }
-  smoke({ left: x - 70, top: y - 55, width: 140, height: 110 }); if (Sound.on) Sound.poof();
+  smoke({ left: x - 70, top: y - 55, width: 140, height: 110 }, parent); if (Sound.on) Sound.poof();
   await sleep(380); cl.classList.add('gone'); setTimeout(() => cl.remove(), 500);
 }
 // jokes come from a shuffled deck remembered on this phone: none repeats until every one has been told
@@ -887,11 +889,27 @@ function scratchMark(x, y, flip) {
   s.style.rotate = rand(-14, 14) + 'deg'; layer.append(s); marks.push(s);
   setTimeout(() => { s.style.opacity = '0'; setTimeout(() => { s.remove(); marks = marks.filter(m => m !== s); }, 1500); }, rand(5000, 8000));
 }
+// twelve cats: a football match on a pitch they paint themselves (see football.js)
+let matchOn = false, nextMatch = 0;
+async function football() {
+  if (matchOn) return; matchOn = true;
+  const list = [...cats], taken = new Set();
+  list.forEach(c => { c.interrupt(); c.hush(); c.holster?.(); c.mode = 'match'; });
+  if (layer) layer.style.visibility = 'hidden';
+  try { const { playMatch } = await import('./football.js'); await playMatch(list, { onImpostorTake: c => taken.add(c) }); }
+  catch (e) { console.warn('football', e); }
+  finally {
+    if (layer) layer.style.visibility = '';
+    for (const c of list) { if (taken.has(c)) { const i = cats.indexOf(c); if (i >= 0) cats.splice(i, 1); c.remove(); } else if (c.mode === 'match') c.mode = null; }
+    matchOn = false; nextMatch = Date.now() + rand(240000, 360000); scheduleJoin();
+  }
+}
 function addCat() {
   if (!enabled || cats.length >= maxCats) return;
   // every coat once, then repeats (custom counts can exceed the 7 coats)
   const used = new Set(cats.map(c => c.v)), free = VARIANTS.filter(v => !used.has(v));
   cats.push(new Cat(pick(free.length ? free : VARIANTS))); joinTimer = null; scheduleJoin();
+  if (cats.length >= 12 && !nextMatch) nextMatch = Date.now() + rand(35000, 60000);
 }
 // cats walk in one after another, a few seconds apart; a pending arrival is never postponed by later settings changes
 function scheduleJoin() {
@@ -907,7 +925,7 @@ export const Cats = {
     if (!on) {
       enabled = false; clearTimeout(joinTimer); joinTimer = null;
       fallen.forEach(k => { k.el.getAnimations().forEach(a => a.cancel()); k.el.style.visibility = ''; }); fallen = [];
-      repairAll(); crackLayer?.remove(); crackLayer = null;
+      repairAll(); crackLayer?.remove(); crackLayer = null; document.querySelector('.stadium .fclose')?.click();
       cats.forEach(c => c.remove()); cats = []; marks.forEach(m => m.remove()); marks = [];
       document.querySelectorAll('.fall-clone').forEach(c => c.remove()); layer?.remove(); layer = null; fx?.remove(); fx = null; return;
     }
@@ -923,6 +941,7 @@ export const Cats = {
   },
   sample() { Sound.ensure(); Sound.load()?.then(() => Sound.meow(1, 'meow1')); },
   act(name, i = 0) { const c = cats[i]; if (c) c._next = name; },   // testing hook: queued as the cat's next action
+  football() { football(); },                                                                       // testing hook
   impostor(i = 0) { nextImp = 0; this.act('impostor', i); },                                      // testing hook
   rampage(i = 0) { lastRampage = 0; this.act('rampage', i); },                                       // testing hook
   party(i = 0) { lastParty = 0; this.act('teaParty', i); },                                         // testing hook
@@ -930,4 +949,4 @@ export const Cats = {
   add() { const m = maxCats; maxCats = Math.max(maxCats, cats.length + 1); addCat(); maxCats = m; },    // testing hook
   get count() { return cats.length; }
 };
-export { catSVG, VARIANTS };
+export { catSVG, VARIANTS, ALIEN_SVG, Sound, dustUp };

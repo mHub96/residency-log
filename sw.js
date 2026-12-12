@@ -2,11 +2,11 @@
 // Updates: every release bumps VERSION. The browser then installs this worker in the background;
 // it WAITS (no automatic takeover) until the app asks it to activate, so the user is prompted
 // "New version available — Refresh" instead of getting a half-updated page.
-const VERSION = '2.7.4';
+const VERSION = '2.8.0';
 const CACHE = 'rlog-' + VERSION;
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
   './css/skins.css', './css/base.css', './css/motion.css', './css/cats.css',
-  './js/app.js', './js/icons.js', './js/i18n.js', './js/db.js', './js/pdf.js', './js/cats.js', './js/sync.js', './js/jokes.js',
+  './js/app.js', './js/icons.js', './js/i18n.js', './js/db.js', './js/pdf.js', './js/cats.js', './js/sync.js', './js/jokes.js', './js/football.js',
   './sounds/meow1.wav', './sounds/meow2.wav', './sounds/meow3.wav', './sounds/yelp.wav', './sounds/mew.wav', './sounds/purr.wav'];
 const LIBS = [
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
