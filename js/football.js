@@ -79,6 +79,8 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
       <div class="fbanner" id="fBan"></div>
     </div>`;
   document.body.append(st);
+  // the app behind the stadium stops rendering entirely while the match is on (saves battery and keeps the game smooth)
+  const keepY = scrollY; document.body.classList.add('fb-on');
   const field = st.querySelector('#fField'), com = st.querySelector('#fCom'), ban = st.querySelector('#fBan');
   const lines = `<svg class="flines" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
     <rect x="1.5" y="1.5" width="${W - 3}" height="${H - 3}"/><line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}"/><circle cx="${W / 2}" cy="${H / 2}" r="${W * .14}"/><circle cx="${W / 2}" cy="${H / 2}" r="2.5" class="dot"/>
@@ -121,6 +123,13 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
   field.append(ball.el);
   const S0 = s * (W < 330 ? .92 : 1);
   const draw = (o, scaleMul = 1) => { if (!o.el) return; if (o.super) scaleMul = 1.25; o.el.style.transform = `translate(${o.x}px,${o.y}px)`; const c = o.el.querySelector('.cat'); const cls = `cat ${['sit', 'groom', 'sorry'].includes(o.pose) ? 'is-sit' : 'is-stand'} ${o.pose}${o.face ? ' f-' + o.face : ''}${o.left ? ' left' : ''}`; if (c.className !== cls) c.className = cls; c.style.transform = `translate(${-42 * S0 * scaleMul}px,${-63 * S0 * scaleMul}px) scale(${S0 * scaleMul})`; o.el.style.zIndex = Math.round(o.y + 10); };
+  // steady gaits: a cat only changes walk/run/sit or turns around when the change lasts, so poses never flicker frame to frame
+const stride = (o, moved, want, dx, now, rest = 'sit') => {
+  if (moved) { o.lastMove = now; if (Math.abs(dx) > 3) { if ((dx < 0) !== o.left) { o.turnT ??= now; if (now - o.turnT > 120) { o.left = dx < 0; o.turnT = null; } } else o.turnT = null; } }
+  const moving = now - (o.lastMove || 0) < 260, g = moving ? want : rest;
+  if (g !== o.gait) { o.gaitT ??= now; if (now - o.gaitT > (o.gait ? 180 : 0)) { o.gait = g; o.gaitT = null; } } else o.gaitT = null;
+  o.pose = o.gait;
+};
   const drawBall = () => { const b = ball; b.el.style.transform = `translate(${b.x}px,${b.y}px)`; const sv = b.el.querySelector('svg'); sv.style.transform = `translate(-50%,calc(-50% - ${b.z}px)) rotate(${b.spin}deg)`; b.el.style.zIndex = Math.round(b.y + 11); };
 
   // ---------- 1) painting the pitch: each team works from its end towards the middle ----------
@@ -269,7 +278,8 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
     } else { tx = owner ? owner.x : ball.x + ball.vx * 100; ty = owner ? owner.y : ball.y + ball.vy * 100; }
     tx = Math.max(4, Math.min(W - 4, tx)); ty = Math.max(4, Math.min(H - 4, ty));
     const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
-    if (d > 2) { const m = Math.min(d, s2 * dt); p.x += dx / d * m; p.y += dy / d * m; if (Math.abs(dx) > 1) p.left = dx < 0; if (p.pose !== 'jump' || !shotAtMe) p.pose = 'run'; } else p.pose = 'sit';
+    if (d > 2) { const m = Math.min(d, s2 * dt); p.x += dx / d * m; p.y += dy / d * m; }
+    stride(p, d > 2, shotAtMe && !owner ? 'jump' : 'run', dx, now);
     // saves and loose balls
     if (!ball.owner && !p.cool && ball.z < 22 && Math.hypot(ball.x - p.x, ball.y - p.y) < 16 * u + 6) {
       const fast = Math.hypot(ball.vx, ball.vy) > .35 * u;
@@ -303,8 +313,9 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
       if (!p.el || p.gone) continue;
       if (p.bench) {   // walk to the bench behind their goal, then cheer
         const sp = benchSpot(p), dx = sp.x - p.x, dy = sp.y - p.y, d = Math.hypot(dx, dy);
-        if (d > 2) { const m = Math.min(d, p.sp * dt); p.x += dx / d * m; p.y += dy / d * m; p.left = dx < 0; p.pose = 'walk'; }
-        else { p.pose = p.pose === 'jump' && p.jumpT > clock ? 'jump' : 'sit'; p.left = p.x > W / 2; if (clock > p.cheerAt) { p.cheerAt = clock + rand(4000, 9000); bubble(p, pick(T.cheer), 1500); p.pose = 'jump'; p.jumpT = clock + 600; } }
+        if (d > 2) { const m = Math.min(d, p.sp * dt); p.x += dx / d * m; p.y += dy / d * m; }
+        stride(p, d > 2, 'walk', d > 2 ? dx : (W / 2 - p.x), performance.now(), p.jumpT > clock ? 'jump' : 'sit');
+        if (d <= 2) { p.left = p.x > W / 2; if (clock > p.cheerAt) { p.cheerAt = clock + rand(4000, 9000); bubble(p, pick(T.cheer), 1500); p.pose = 'jump'; p.jumpT = clock + 600; } }
         draw(p);
       }
     }
@@ -569,8 +580,9 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
           else if (phase === 'celebrate') { tx = p.tx ?? p.x; ty = p.ty ?? p.y; }
           tx = Math.max(p.leaving ? -60 : 4, Math.min(p.leaving ? W + 60 : W - 4, tx)); ty = Math.max(4, Math.min(H - 4, ty));
           const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
-          if (d > 2) { const m = Math.min(d, sp * dt); p.x += dx / d * m; p.y += dy / d * m; if (Math.abs(dx) > 1) p.left = dx < 0; if (!p.dive) p.pose = sp > p.sp * .95 || d > 30 ? 'run' : 'walk'; }
-          else if (!p.dive) p.pose = phase === 'celebrate' && p.face === 'happy' ? 'jump' : 'sit';
+          if (d > 2) { const m = Math.min(d, sp * dt); p.x += dx / d * m; p.y += dy / d * m; }
+          if (p.dive) p.pose = 'jump';
+          else stride(p, d > 2, sp > p.sp * .95 || d > 30 ? 'run' : 'walk', dx, now, phase === 'celebrate' && p.face === 'happy' ? 'jump' : 'sit');
           if (p.leaving && (p.x < -50 || p.x > W + 50)) { p.el.remove(); p.el = null; p.leaving = false; continue; }
           // pick up a loose ball
           if (phase === 'play' && !ball.owner && p.role !== 'gk' && !p.cool && ball.z < 8 && Math.hypot(ball.x - p.x, ball.y - p.y) < 9 * u + 3) {
@@ -598,7 +610,7 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
         for (const p of act) { if (!p.leaving) { p.x = Math.max(4, Math.min(W - 4, p.x)); p.y = Math.max(4, Math.min(H - 4, p.y)); } draw(p); } }
       // ---- referee keeps up with play ----
       if (!ref.gone && !ref.busy) { const rx = ref.tx ?? Math.max(10, Math.min(W - 10, ball.x + (ball.x < W / 2 ? 50 : -50) * u)), ry = ref.ty ?? Math.max(10, Math.min(H - 10, ball.y + 20)); const dx = rx - ref.x, dy = ry - ref.y, d = Math.hypot(dx, dy);
-        if (d > 3) { const m = Math.min(d, .09 * u * dt); ref.x += dx / d * m; ref.y += dy / d * m; ref.pose = 'walk'; ref.left = dx < 0; } else ref.pose = 'sit'; draw(ref); if (phase === 'play' && !busyScript) { ref.tx = ref.ty = undefined; } }
+        if (d > 3) { const m = Math.min(d, .09 * u * dt); ref.x += dx / d * m; ref.y += dy / d * m; } stride(ref, d > 3, 'walk', dx, now); draw(ref); if (phase === 'play' && !busyScript) { ref.tx = ref.ty = undefined; } }
       // ---- ball ----
       if (ball.owner && active(ball.owner) && !ball.owner.taken) { const o = ball.owner; ball.x = o.x + (o.left ? -7 : 7) * u; ball.y = o.y + 2; ball.z = 0; ball.spin += (Math.abs(o.vx) + 3) * .8; }
       else if (ball.owner && (!active(ball.owner) || ball.owner.taken)) ball.owner = null;
@@ -661,5 +673,5 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
     }
   }
   return cleanup();
-  function cleanup() { st.classList.add('bye'); setTimeout(() => st.remove(), 380); return { score }; }
+  function cleanup() { document.body.classList.remove('fb-on'); scrollTo(0, keepY); st.classList.add('bye'); setTimeout(() => st.remove(), 380); }
 }

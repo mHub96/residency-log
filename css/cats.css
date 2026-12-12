@@ -278,3 +278,6 @@
 .stadium .fp.super .num{background:linear-gradient(135deg,#ffe066,#ff9d1c);color:#3b1d00;box-shadow:0 0 8px #ffb020}
 .stadium .fp.super .num::after{content:"★";margin-left:1px}
 .stadium .fbanner.super{background:linear-gradient(135deg,#ffe066,#ff7b00);color:#3b1d00;font-size:40px}
+/* while a match is on, nothing behind the stadium is laid out, painted or animated */
+body.fb-on > :not(.stadium):not(script):not(style){display:none!important}
+body.fb-on{overflow:hidden}
