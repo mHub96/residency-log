@@ -364,7 +364,7 @@ class Cat {
         cup.style.left = (c.x + (c.left ? -22 : 22)) + 'px'; cup.style.top = (c.y - 26) + 'px'; if (c.left) cup.style.scale = '-1 1'; layer.append(cup); cups.push([c, cup]); });
       if (Sound.on) Sound.meow(this.pitch, 'any', this.voice);
       this.say(hooks.t('catTeaTime'), 'any'); await sleep(1600);
-      const jokes = hooks.t('catJokes').split('|').sort(() => Math.random() - .5), rounds = Math.min(jokes.length, Math.round(rand(3, 5)));
+      const rounds = Math.round(rand(4, 7)), jokes = Array.from({ length: rounds }, nextJoke);
       for (let j = 0; j < rounds; j++) {
         if (!all.every(c => c.alive)) break;
         while (busy()) await sleep(400);
@@ -803,6 +803,16 @@ async function dustUp(x, y, coats, pair) {
   }
   smoke({ left: x - 70, top: y - 55, width: 140, height: 110 }); if (Sound.on) Sound.poof();
   await sleep(380); cl.classList.add('gone'); setTimeout(() => cl.remove(), 500);
+}
+// jokes come from a shuffled deck remembered on this phone: none repeats until every one has been told
+function nextJoke() {
+  const list = hooks.t('catJokes').split('|'), key = 'rl.jokes.' + list.length + '.' + list[0].length;
+  let d; try { d = JSON.parse(localStorage.getItem(key) || 'null'); } catch {}
+  if (!d || !Array.isArray(d.order) || d.order.length !== list.length || d.pos >= list.length) {
+    const order = list.map((_, i) => i); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    d = { order, pos: 0 };
+  }
+  const j = list[d.order[d.pos++]]; try { localStorage.setItem(key, JSON.stringify(d)); } catch {} return j;
 }
 function dizzy(cat) {
   const d = document.createElement('div'); d.className = 'dizzy'; d.innerHTML = '<span>★</span><span>★</span><span>★</span>';
