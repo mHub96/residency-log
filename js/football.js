@@ -12,6 +12,9 @@ const S = {
     yellow: 'Yellow card!', red: 'RED CARD!', off: 'Unfair!! I barely touched him!',
     talk: ['What a pass!', 'He\'s using his tail — is that allowed?', 'VAR is checking… VAR is asleep.', 'Lovely footwork. Pawwork.', 'The keeper is grooming. In the middle of the match.', 'Somebody threw a fish on the pitch!', 'That shot was purr-fect… ly wide.', 'The crowd goes wild! Both of them.', 'He stopped to chase his own tail!', 'Nutmeg! Or catnip-meg?', 'Is that a dive? It\'s definitely a dive.', 'The referee is not impressed.', 'Tiki-taka? More like tiki-meow.', 'Crossbar! Oh, there isn\'t one. Never mind.', 'Lie down, take a nap, get up, score. Classic.'],
     goalTalk: ['What a strike!', 'Into the top corner!', 'The keeper never saw it coming!', 'Pure class!', 'Off the backside — it counts!'],
+    cheer: ['Go team!!', 'You got this!', 'Pass it!', 'Shoot!!', 'Wooo!', 'Defence!!'], sneak: ['Hold on… isn\'t that the cat who got sent off?', 'Somebody has sneaked back onto the pitch…', 'Thirteen players? Count again…'],
+    caughtCheat: ['The referee spotted the sneaky one!', 'Caught you!', 'Back to the bench with you!'], outRef: ['OUT!', 'And stay there!', 'Bench. Now.'], cheatSorry: ['Worth a try…', 'I\'ll be back!', 'Mrrp… fine.'],
+    heist: ['The referee has taken the ball!!', 'Wait — the ref is running off with it!', 'Is that… allowed?!'], refMine: ['Mine now!', 'Catch me!', 'Hehe!'], refCaught: ['They got him! Ball back!', 'The referee has been tackled. By everyone.', 'Justice is served.'],
     fight: ['FIGHT! FIGHT!', 'Oh no, they\'re brawling!', 'Fur is flying!', 'Somebody call security!'], imp: 'THE REFEREE WAS THE IMPOSTOR!!', refSus: 'Wait… what is the referee doing?', newRef: 'A new referee runs on. Hopefully a real one.', impWin: 'The cats sent it packing!', impLose: 'It got away with a player…'
   },
   ar: {
@@ -20,6 +23,9 @@ const S = {
     yellow: 'بطاقة صفراء!', red: 'بطاقة حمراء!', off: 'ظلم!! بالكاد لمسته!',
     talk: ['يا لها من تمريرة!', 'يلعب بذيله… هل هذا مسموح؟', 'الفار يراجع… الفار نايم.', 'مهارة رائعة بالمخالب!', 'الحارس يلحس فروه بنص المباراة!', 'أحدهم رمى سمكة بالملعب!', 'تسديدة مثالية… خارج المرمى بمتر.', 'الجمهور يشتعل! الاثنين.', 'توقف ليلحق ذيله!', 'كوبري! من بين الأرجل!', 'هذا تمثيل؟ أكيد تمثيل.', 'الحكم مو مقتنع أبداً.', 'تيكي تاكا؟ تيكي مياو!', 'نام شوية، قام، وسجّل. كلاسيكي.'],
     goalTalk: ['يا لها من قذيفة!', 'في الزاوية العليا!', 'الحارس ما شافها!', 'هدف عالمي!', 'بالظهر… ومحسوب!'],
+    cheer: ['يلا يا فريق!!', 'تقدرون!', 'مرّر!', 'شوت!!', 'هيييه!', 'دفاع!!'], sneak: ['لحظة… مو هذا اللي طردوه؟', 'أحد تسلّل للملعب…', 'ثلاث عشر لاعب؟ عدّوا مرة ثانية…'],
+    caughtCheat: ['الحكم كشف المتسلّل!', 'مسكتك!', 'ارجع للدكة!'], outRef: ['برّا!', 'وابقَ هناك!', 'للدكة. هسه.'], cheatSorry: ['تستاهل المحاولة…', 'راجع!', 'مرررب… ماشي.'],
+    heist: ['الحكم أخذ الكرة!!', 'لحظة — الحكم هارب بيها!', 'هذا مسموح؟!'], refMine: ['صارت لي!', 'امسكوني!', 'هيهي!'], refCaught: ['مسكوه! رجعت الكرة!', 'الحكم انضرب… من الكل.', 'العدالة تحققت.'],
     fight: ['عركة! عركة!', 'لا لا، تعاركوا!', 'الفرو يطير بالهوا!', 'نادوا الأمن!'], imp: 'الحكم كان هو الدخيل!!', refSus: 'لحظة… شنو يسوي الحكم؟', newRef: 'حكم جديد يدخل الملعب… إن شاء الله حقيقي.', impWin: 'القطط طردوه!', impLose: 'هرب ومعه لاعب…'
   }
 };
@@ -175,6 +181,7 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
     const mates = teams[team].filter(p => active(p) && p.role !== 'gk');
     if (scorer) { scorer.face = 'happy'; scorer.tx = scorer.x + (scorer.x < W / 2 ? 40 : -40); scorer.ty = scorer.y + (team ? 40 : -40); mates.forEach(m => { m.face = 'happy'; m.tx = (scorer.tx) + rand(-24, 24); m.ty = scorer.ty + rand(-18, 18); }); }
     teams[1 - team].filter(active).forEach(m => { m.face = 'sorry'; });
+    P.filter(p => p.bench && p.el).forEach(p => { if (p.team === team) { bubble(p, pick(T.cheer), 1600); p.pose = 'jump'; p.jumpT = clock + 1500; } });
     phase = 'celebrate'; await sleep(2600);
     P.forEach(p => { p.face = ''; });
     await kickoff(1 - team);
@@ -193,7 +200,7 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
       if (c === 'yellow') offender.yel = true;
       else {   // sent off: protests, then sulks off the pitch
         offender.face = 'sorry'; bubble(offender, T.off, 1800); await sleep(900);
-        offender.off = true; offender.tx = offender.x < W / 2 ? -40 : W + 40; offender.ty = offender.y; offender.leaving = true;
+        sendOff(offender);
       }
     }
     victim.face = ''; victim.pose = 'sit';
@@ -239,6 +246,93 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
   const showCard = c => { const k = document.createElement('div'); k.className = 'fcard ' + c; k.style.left = ref.x + 'px'; k.style.top = (ref.y - 64 * S0) + 'px'; field.append(k); setTimeout(() => k.remove(), 1300); };
   const confetti = color => { for (let i = 0; i < 40; i++) { const c = document.createElement('i'); c.className = 'fconf'; c.style.left = rand(0, W) + 'px'; c.style.top = '-10px'; c.style.background = i % 3 ? color : '#ffd23f'; field.append(c); c.animate([{ transform: `translate(0,0) rotate(0)` }, { transform: `translate(${rand(-40, 40)}px,${H * rand(.5, 1)}px) rotate(${rand(200, 720)}deg)`, opacity: 0 }], { duration: rand(1400, 2400), easing: 'ease-in' }).finished.then(() => c.remove()).catch(() => c.remove()); } };
 
+  // sent-off cats sit behind their own goal and cheer… and sneak back on now and then until the referee notices
+  const benchSpot = p => { const mates = P.filter(q => q.bench && q.team === p.team), k = Math.max(0, mates.indexOf(p)), side = k % 2 ? 1 : -1, n = Math.floor(k / 2);
+    return { x: W / 2 + side * (GW / 2 + 16 + n * 22), y: p.team === 0 ? -14 : H + 16 }; };
+  const sendOff = p => { p.off = true; p.bench = true; p.cheat = false; p.chase = false; p.face = 'sorry'; if (ball.owner === p) ball.owner = null; p.cheerAt = clock + rand(3000, 6000); setTimeout(() => { if (p.face === 'sorry') p.face = ''; }, 2500); };
+  let cheatAt = rand(15000, 30000);
+  const kickOut = p => script(async () => {
+    ref.busy = true; FX.whistle(3); say(pick(T.caughtCheat), 2400); if (ball.owner === p) ball.owner = null;
+    await new Promise(res => { let last = performance.now(); const step = now => { if (closed || !p.el) return res(); const dt = Math.min(40, now - last); last = now; const dx = p.x - ref.x, dy = p.y - ref.y, d = Math.hypot(dx, dy); if (d < 14 * u + 4) return res(); ref.x += dx / d * .17 * u * dt; ref.y += dy / d * .17 * u * dt; ref.left = dx < 0; ref.pose = 'run'; draw(ref); requestAnimationFrame(step); }; requestAnimationFrame(step); });
+    if (closed || !p.el) { ref.busy = false; return; }
+    ref.el.style.visibility = p.el.style.visibility = 'hidden';
+    await dustUp((ref.x + p.x) / 2, (ref.y + p.y) / 2 - 14, [REF_V, p.v], [{ pitch: 1 }, p.src || {}], field);
+    if (closed) return;
+    ref.el.style.visibility = p.el.style.visibility = ''; ref.pose = 'sit'; draw(ref); bubble(ref, pick(T.outRef), 1400);
+    sendOff(p); bubble(p, pick(T.cheatSorry), 1600); ref.busy = false;
+  });
+  const benchTick = dt => {
+    for (const p of P) {
+      if (!p.el || p.gone) continue;
+      if (p.bench) {   // walk to the bench behind their goal, then cheer
+        const sp = benchSpot(p), dx = sp.x - p.x, dy = sp.y - p.y, d = Math.hypot(dx, dy);
+        if (d > 2) { const m = Math.min(d, p.sp * dt); p.x += dx / d * m; p.y += dy / d * m; p.left = dx < 0; p.pose = 'walk'; }
+        else { p.pose = p.pose === 'jump' && p.jumpT > clock ? 'jump' : 'sit'; p.left = p.x > W / 2; if (clock > p.cheerAt) { p.cheerAt = clock + rand(4000, 9000); bubble(p, pick(T.cheer), 1500); p.pose = 'jump'; p.jumpT = clock + 600; } }
+        draw(p);
+      }
+    }
+    // a benched cat sneaks back on…
+    if (clock > cheatAt && phase === 'play' && !busyScript) {
+      cheatAt = clock + rand(15000, 30000);
+      const b = P.filter(p => p.bench && p.el); if (b.length) { const p = pick(b); p.bench = false; p.off = false; p.cheat = true; p.face = ''; p.noticeAt = clock + rand(4000, 11000); bubble(p, '🤫', 1500); say(pick(T.sneak), 2600); }
+    }
+    // …until the referee notices
+    for (const p of P) if (p.cheat && p.el && clock > p.noticeAt && phase === 'play' && !busyScript && !ref.gone && !ref.busy) { p.cheat = false; kickOut(p); break; }
+  };
+  // the referee steals the ball and runs off with it; everyone chases, some cut him off; when caught: a brawl
+  let heistAt = window.__fbHeist || rand(20000, 45000);   // __fbHeist: testing only
+  const heist = () => script(async () => {
+    if (ref.gone) return;
+    ref.busy = true; FX.whistle(2); say(pick(T.heist), 2400);
+    // he trots to the ball and simply picks it up
+    ball.owner = null; ball.vx = ball.vy = 0;
+    await new Promise(res => { let last = performance.now(); const step = now => { if (closed) return res(); const dt = Math.min(40, now - last); last = now; const dx = ball.x - ref.x, dy = ball.y - ref.y, d = Math.hypot(dx, dy); if (d < 6) return res(); ref.x += dx / d * .16 * u * dt; ref.y += dy / d * .16 * u * dt; ref.left = dx < 0; ref.pose = 'run'; draw(ref); requestAnimationFrame(step); }; requestAnimationFrame(step); });
+    if (closed) return;
+    bubble(ref, pick(T.refMine), 1400); FX.crowd();
+    const chasers = P.filter(p => active(p) && !p.taken);
+    chasers.forEach((c, i) => { c.chase = true; c.face = 'mad'; c.icpt = i % 2 === 1 || c.role === 'gk'; });   // half of them cut him off
+    let rv = { x: 0, y: 0 }, tgt = null, ret = 0, caught = null;
+    const RS = .14 * u;
+    await new Promise(res => {
+      const t1 = performance.now(), tired = t1 + rand(9000, 13000), shock = t1 + 1600; let last = t1;   // a moment of disbelief gives him a head start
+      chasers.forEach(c => { c.pose = 'startle'; draw(c); });
+      const step = now => {
+        if (closed) return res(); const dt = Math.min(40, now - last); last = now;
+        // the referee: heads for the open space farthest from the cats (a bit faster than them, until he tires)
+        if (!tgt || now > ret || Math.hypot(tgt.x - ref.x, tgt.y - ref.y) < 10) { let best = null, bd = -1; for (let i = 0; i < 10; i++) { const q = { x: rand(14, W - 14), y: rand(14, H - 14) }; const dd = Math.min(...chasers.map(c => Math.hypot(c.x - q.x, c.y - q.y))) - Math.hypot(q.x - ref.x, q.y - ref.y) * .25; if (dd > bd) { bd = dd; best = q; } } tgt = best; ret = now + rand(600, 1100); }
+        const sp = now > tired ? RS * .55 : RS, dx = tgt.x - ref.x, dy = tgt.y - ref.y, d = Math.hypot(dx, dy) || 1;
+        rv = { x: dx / d * sp, y: dy / d * sp }; ref.x += rv.x * dt; ref.y += rv.y * dt; ref.left = dx < 0; ref.pose = 'run'; draw(ref);
+        ball.x = ref.x + (ref.left ? -7 : 7) * u; ball.y = ref.y + 2; ball.z = 0; ball.spin += 6; drawBall();
+        if (now < shock) { requestAnimationFrame(step); return; }
+        for (const c of chasers) {
+          if (!active(c)) continue;
+          let gx = ref.x, gy = ref.y;
+          if (c.icpt) {   // aim where he will be: lead time = distance / own speed, capped
+            const lead = Math.min(1600, Math.hypot(ref.x - c.x, ref.y - c.y) / (c.sp * 1.05));
+            gx = Math.max(4, Math.min(W - 4, ref.x + rv.x * lead)); gy = Math.max(4, Math.min(H - 4, ref.y + rv.y * lead));
+          }
+          const cx = gx - c.x, cy = gy - c.y, cd = Math.hypot(cx, cy) || 1, csp = c.sp * 1.05;
+          c.x += cx / cd * Math.min(cd, csp * dt); c.y += cy / cd * Math.min(cd, csp * dt); c.left = cx < 0; c.pose = 'run'; draw(c);
+          if (Math.hypot(ref.x - c.x, ref.y - c.y) < 11 * u + 4) { caught = c; return res(); }
+        }
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+    if (closed) return;
+    // the pile-on
+    const pile = chasers.filter(c => active(c) && Math.hypot(c.x - ref.x, c.y - ref.y) < 90 * u).slice(0, 5); if (caught && !pile.includes(caught)) pile.push(caught);
+    say(pick(T.fight), 2000); FX.whistle(3);
+    [ref.el, ...pile.map(c => c.el)].forEach(e => { e.style.visibility = 'hidden'; }); ball.el.style.visibility = 'hidden';
+    await dustUp(ref.x, ref.y - 14, [REF_V, ...pile.map(c => c.v)], [{ pitch: 1 }, ...pile.map(c => c.src || {})], field);
+    if (closed) return;
+    pile.forEach((c, i) => { const a = i / pile.length * Math.PI * 2; c.x = Math.max(6, Math.min(W - 6, ref.x + Math.cos(a) * 26 * u)); c.y = Math.max(6, Math.min(H - 6, ref.y + Math.sin(a) * 18 * u)); c.el.style.visibility = ''; c.pose = 'sit'; draw(c); });
+    ref.el.style.visibility = ''; ball.el.style.visibility = ''; ref.pose = 'sorry'; draw(ref); bubble(ref, '💫', 1500); say(pick(T.refCaught), 2200);
+    chasers.forEach(c => { c.chase = false; c.face = ''; c.icpt = false; });
+    const winner = pick(pile.length ? pile : chasers.filter(active)); await sleep(1100);
+    ref.pose = 'sit'; ref.busy = false; heistAt = clock + rand(30000, 60000);
+    if (winner) { winner.face = 'happy'; ball.owner = winner; ball.last = winner; winner.hold = 400; setTimeout(() => { winner.face = ''; }, 1200); }
+  });
   // two players lose their tempers: a cartoon dust-up, then cards for both
   let fightAt = window.__fbFight || rand(15000, 35000);
   const fightBody = async (a, b) => {
@@ -254,9 +348,9 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
     bubble(a, '💫', 1400); bubble(b, '💫', 1400);
     ref.tx = mx; ref.ty = my - 30; await sleep(900);
     for (const p of [a, b]) {   // a card each (a second yellow means off you go)
-      const r = Math.random(); if (r < .2) continue;   // the referee lets this one off… at random
+      const r = window.__fbRed ? .9 : Math.random(); if (r < .2) continue;   // the referee lets this one off… at random (__fbRed: testing)
       const c = p.yel || r > .78 ? 'red' : 'yellow'; ref.left = p.x < ref.x; showCard(c); FX.whistle(1); say(c === 'red' ? T.red : T.yellow, 1300); await sleep(1200);
-      if (c === 'yellow') p.yel = true; else { bubble(p, T.off, 1600); await sleep(700); p.off = true; p.tx = p.x < W / 2 ? -40 : W + 40; p.ty = p.y; p.leaving = true; }
+      if (c === 'yellow') p.yel = true; else { bubble(p, T.off, 1600); await sleep(700); sendOff(p); }
     }
     a.face = b.face = ''; ball.x = mx; ball.y = my; ball.z = 0; drawBall(); FX.whistle(1); say(T.resume, 1400);
     fightAt = clock + rand(20000, 40000);
@@ -345,6 +439,8 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
       if (!half2 && clock > MATCH / 2 && phase === 'play' && !busyScript) { half2 = true; script(async () => { FX.whistle(2, true); await banner(T.half, 'half', 1800); await kickoff(1 - kickTeam); }); }
       if (clock >= MATCH && phase === 'play' && !busyScript) return res();
       if (clock > impAt && phase === 'play' && !busyScript) { impAt = Infinity; impostor(); }
+      benchTick(dt);
+      if (clock > heistAt && phase === 'play' && !busyScript && !ref.gone) { heistAt = Infinity; heist(); }
       if (clock > fightAt && phase === 'play' && !busyScript) {
         const pair = []; for (const a of teams[0]) for (const b of teams[1]) if (active(a) && active(b) && a.role !== 'gk' && b.role !== 'gk' && Math.hypot(a.x - b.x, a.y - b.y) < 50 * u) pair.push([a, b]);
         if (pair.length) { fightAt = Infinity; const [a, b] = pick(pair); scuffle(a, b); }
@@ -422,10 +518,10 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
           const p = act[a], q = act[b], dx = q.x - p.x, dy = (q.y - p.y) * 1.6, d = Math.hypot(dx, dy);
           if (d < md) { const k = (md - d) / 2, nx = d ? dx / d : (Math.random() - .5), ny = d ? dy / d / 1.6 : (Math.random() - .5); p.x -= nx * k; p.y -= ny * k; q.x += nx * k; q.y += ny * k; }
         }
-        if (!ref.gone) for (const p of act) { const dx = ref.x - p.x, dy = (ref.y - p.y) * 1.6, d = Math.hypot(dx, dy); if (d < md && d > 0) { ref.x += dx / d * (md - d); ref.y += dy / d / 1.6 * (md - d); } }
+        if (!ref.gone && !ref.busy) for (const p of act) { const dx = ref.x - p.x, dy = (ref.y - p.y) * 1.6, d = Math.hypot(dx, dy); if (d < md && d > 0) { ref.x += dx / d * (md - d); ref.y += dy / d / 1.6 * (md - d); } }
         for (const p of act) { if (!p.leaving) { p.x = Math.max(4, Math.min(W - 4, p.x)); p.y = Math.max(4, Math.min(H - 4, p.y)); } draw(p); } }
       // ---- referee keeps up with play ----
-      if (!ref.gone) { const rx = ref.tx ?? Math.max(10, Math.min(W - 10, ball.x + (ball.x < W / 2 ? 50 : -50) * u)), ry = ref.ty ?? Math.max(10, Math.min(H - 10, ball.y + 20)); const dx = rx - ref.x, dy = ry - ref.y, d = Math.hypot(dx, dy);
+      if (!ref.gone && !ref.busy) { const rx = ref.tx ?? Math.max(10, Math.min(W - 10, ball.x + (ball.x < W / 2 ? 50 : -50) * u)), ry = ref.ty ?? Math.max(10, Math.min(H - 10, ball.y + 20)); const dx = rx - ref.x, dy = ry - ref.y, d = Math.hypot(dx, dy);
         if (d > 3) { const m = Math.min(d, .09 * u * dt); ref.x += dx / d * m; ref.y += dy / d * m; ref.pose = 'walk'; ref.left = dx < 0; } else ref.pose = 'sit'; draw(ref); if (phase === 'play' && !busyScript) { ref.tx = ref.ty = undefined; } }
       // ---- ball ----
       if (ball.owner && active(ball.owner) && !ball.owner.taken) { const o = ball.owner; ball.x = o.x + (o.left ? -7 : 7) * u; ball.y = o.y + 2; ball.z = 0; ball.spin += (Math.abs(o.vx) + 3) * .8; }
