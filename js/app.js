@@ -5,7 +5,7 @@ import * as db from './db.js';
 import { buildPDF } from './pdf.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.8.4';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.8.5';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -804,7 +804,7 @@ function renderMore() {
       ${S.cats ? `<div class="rowbtn" style="cursor:default"><span class="ii">${icon('sound')}</span><span class="tt"><b>${t('catSound')}</b></span><button class="switch" id="swSound" role="switch" aria-checked="${S.catSound}" aria-label="${esc(t('catSound'))}"></button></div>
       <div class="rowbtn catn" style="cursor:default;flex-wrap:wrap;row-gap:10px"><span class="ii">${icon('paw')}</span><span class="tt"><b>${t('catCount')}</b><span>${esc(t('catCountD', { n: CAT_MAX }))}</span></span><div class="seg" id="catN" style="grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.7fr);gap:6px;flex:1 0 100%">${[1, 2, 3].map(n => `<button data-n="${n}" aria-pressed="${S.catCount === n && !S.catCustom}" style="min-height:42px">${n}</button>`).join('')}<button data-n="c" aria-pressed="${S.catCount > 3 || !!S.catCustom}" style="min-height:42px">${t('catCustom')}</button></div>
         ${S.catCount > 3 || S.catCustom ? `<div class="stepper" id="catStep" style="flex:1 0 100%;justify-content:space-between"><span style="font-size:13.5px;color:var(--ink-2,inherit)">${esc(t('catHow'))}</span><span style="display:flex;align-items:center;gap:6px"><button data-d="-1" aria-label="−">−</button><output aria-live="polite">${S.catCount}</output><button data-d="1" aria-label="+">+</button></span></div>` : ''}
-        <div class="rowbtn" id="catFb" style="cursor:default;flex:1 0 100%;padding-inline:0"${S.catCount === CAT_MAX ? '' : ' hidden'}><span class="ii">⚽</span><span class="tt"><b>${t('catFootball')}</b><span>${esc(t('catFootballD'))}</span></span><button class="switch" id="swFb" role="switch" aria-checked="${S.catFootball}" aria-label="${esc(t('catFootball'))}"></button></div></div>` : ''}
+        <div class="rowbtn" id="catFb" style="cursor:default;flex:1 0 100%;padding-inline:0"${S.catCount === CAT_MAX ? '' : ' hidden'}><span class="ii">⚽</span><span class="tt"><b>${t('catFootball')}</b><span>${esc(t('catFootballD'))}</span></span><button class="btn" id="fbNow" style="min-height:36px;padding:0 12px;margin-inline-end:8px">⚽ ${esc(t('catPlayNow'))}</button><button class="switch" id="swFb" role="switch" aria-checked="${S.catFootball}" aria-label="${esc(t('catFootball'))}"></button></div></div>` : ''}
     </div></section>
     <section class="sec"><div class="sec-h"><h2>${t('cloudT')}</h2></div><div class="group" id="cloudGrp">${cloudRows()}</div></section>
     <section class="sec"><div class="sec-h"><h2>${t('dataT')}</h2></div><div class="group">
@@ -827,6 +827,7 @@ function renderMore() {
   $('#modes')?.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b && b.dataset.m !== S.mode) setMode(b.dataset.m, e); });
   $('#langs').onclick = e => { const b = e.target.closest('[data-l]'); if (b && b.dataset.l !== getLang()) setLanguage(b.dataset.l); };
   const applyCats = () => { ls.set('cats', S.cats ? '1' : '0'); ls.set('catSound', S.catSound ? '1' : '0'); ls.set('catCount', S.catCount); ls.set('catFootball', S.catFootball ? '1' : '0'); Cats.set({ on: S.cats, sound: S.catSound, count: S.catCount, football: S.catFootball }); const fb = $('#catFb'); if (fb) fb.hidden = S.catCount !== CAT_MAX; };
+  $('#fbNow')?.addEventListener('click', () => { const r = Cats.playNow(); if (r === 'few') toast(t('catPlayFew'), 'info'); });
   $('#swFb')?.addEventListener('click', () => { S.catFootball = !S.catFootball; $('#swFb').setAttribute('aria-checked', S.catFootball); applyCats(); });
   $('#swCats').onclick = () => { S.cats = !S.cats; applyCats(); renderMore(); if (S.cats && S.catSound) Cats.sample(); };
   $('#swSound')?.addEventListener('click', () => { S.catSound = !S.catSound; applyCats(); $('#swSound').setAttribute('aria-checked', S.catSound); if (S.catSound) Cats.sample(); });

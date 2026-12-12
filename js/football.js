@@ -12,6 +12,7 @@ const S = {
     yellow: 'Yellow card!', red: 'RED CARD!', off: 'Unfair!! I barely touched him!',
     talk: ['What a pass!', 'He\'s using his tail — is that allowed?', 'VAR is checking… VAR is asleep.', 'Lovely footwork. Pawwork.', 'The keeper is grooming. In the middle of the match.', 'Somebody threw a fish on the pitch!', 'That shot was purr-fect… ly wide.', 'The crowd goes wild! Both of them.', 'He stopped to chase his own tail!', 'Nutmeg! Or catnip-meg?', 'Is that a dive? It\'s definitely a dive.', 'The referee is not impressed.', 'Tiki-taka? More like tiki-meow.', 'Crossbar! Oh, there isn\'t one. Never mind.', 'Lie down, take a nap, get up, score. Classic.'],
     goalTalk: ['What a strike!', 'Into the top corner!', 'The keeper never saw it coming!', 'Pure class!', 'Off the backside — it counts!'],
+    superOn: 'Only one left… SUPER CAT MODE!', superBan: 'SUPER CAT!', superShot: ['A rocket!!', 'Super strike!', 'Unstoppable!'], superSave: 'SUPER SAVE!',
     cheer: ['Go team!!', 'You got this!', 'Pass it!', 'Shoot!!', 'Wooo!', 'Defence!!'], sneak: ['Hold on… isn\'t that the cat who got sent off?', 'Somebody has sneaked back onto the pitch…', 'Thirteen players? Count again…'],
     caughtCheat: ['The referee spotted the sneaky one!', 'Caught you!', 'Back to the bench with you!'], outRef: ['OUT!', 'And stay there!', 'Bench. Now.'], cheatSorry: ['Worth a try…', 'I\'ll be back!', 'Mrrp… fine.'],
     heist: ['The referee has taken the ball!!', 'Wait — the ref is running off with it!', 'Is that… allowed?!'], refMine: ['Mine now!', 'Catch me!', 'Hehe!'], refCaught: ['They got him! Ball back!', 'The referee has been tackled. By everyone.', 'Justice is served.'],
@@ -23,6 +24,7 @@ const S = {
     yellow: 'بطاقة صفراء!', red: 'بطاقة حمراء!', off: 'ظلم!! بالكاد لمسته!',
     talk: ['يا لها من تمريرة!', 'يلعب بذيله… هل هذا مسموح؟', 'الفار يراجع… الفار نايم.', 'مهارة رائعة بالمخالب!', 'الحارس يلحس فروه بنص المباراة!', 'أحدهم رمى سمكة بالملعب!', 'تسديدة مثالية… خارج المرمى بمتر.', 'الجمهور يشتعل! الاثنين.', 'توقف ليلحق ذيله!', 'كوبري! من بين الأرجل!', 'هذا تمثيل؟ أكيد تمثيل.', 'الحكم مو مقتنع أبداً.', 'تيكي تاكا؟ تيكي مياو!', 'نام شوية، قام، وسجّل. كلاسيكي.'],
     goalTalk: ['يا لها من قذيفة!', 'في الزاوية العليا!', 'الحارس ما شافها!', 'هدف عالمي!', 'بالظهر… ومحسوب!'],
+    superOn: 'بقى لاعب واحد… وضع القط الخارق!', superBan: 'القط الخارق!', superShot: ['صاروخ!!', 'تسديدة خارقة!', 'لا يمكن إيقافه!'], superSave: 'تصدٍّ خارق!',
     cheer: ['يلا يا فريق!!', 'تقدرون!', 'مرّر!', 'شوت!!', 'هيييه!', 'دفاع!!'], sneak: ['لحظة… مو هذا اللي طردوه؟', 'أحد تسلّل للملعب…', 'ثلاث عشر لاعب؟ عدّوا مرة ثانية…'],
     caughtCheat: ['الحكم كشف المتسلّل!', 'مسكتك!', 'ارجع للدكة!'], outRef: ['برّا!', 'وابقَ هناك!', 'للدكة. هسه.'], cheatSorry: ['تستاهل المحاولة…', 'راجع!', 'مرررب… ماشي.'],
     heist: ['الحكم أخذ الكرة!!', 'لحظة — الحكم هارب بيها!', 'هذا مسموح؟!'], refMine: ['صارت لي!', 'امسكوني!', 'هيهي!'], refCaught: ['مسكوه! رجعت الكرة!', 'الحكم انضرب… من الكل.', 'العدالة تحققت.'],
@@ -118,7 +120,7 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
   ball.el.className = 'fball'; ball.el.innerHTML = '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9.2" fill="#fff" stroke="#222" stroke-width="1"/><path d="M10 6.2l3.6 2.6-1.4 4.2H7.8L6.4 8.8z" fill="#222"/><path d="M10 .8v5.4M13.6 8.8l5-1.8M12.2 13l3.2 4.4M7.8 13l-3.2 4.4M6.4 8.8l-5-1.8" stroke="#222" stroke-width="1"/></svg>';
   field.append(ball.el);
   const S0 = s * (W < 330 ? .92 : 1);
-  const draw = (o, scaleMul = 1) => { if (!o.el) return; o.el.style.transform = `translate(${o.x}px,${o.y}px)`; const c = o.el.querySelector('.cat'); const cls = `cat ${['sit', 'groom', 'sorry'].includes(o.pose) ? 'is-sit' : 'is-stand'} ${o.pose}${o.face ? ' f-' + o.face : ''}${o.left ? ' left' : ''}`; if (c.className !== cls) c.className = cls; c.style.transform = `translate(${-42 * S0 * scaleMul}px,${-63 * S0 * scaleMul}px) scale(${S0 * scaleMul})`; o.el.style.zIndex = Math.round(o.y + 10); };
+  const draw = (o, scaleMul = 1) => { if (!o.el) return; if (o.super) scaleMul = 1.25; o.el.style.transform = `translate(${o.x}px,${o.y}px)`; const c = o.el.querySelector('.cat'); const cls = `cat ${['sit', 'groom', 'sorry'].includes(o.pose) ? 'is-sit' : 'is-stand'} ${o.pose}${o.face ? ' f-' + o.face : ''}${o.left ? ' left' : ''}`; if (c.className !== cls) c.className = cls; c.style.transform = `translate(${-42 * S0 * scaleMul}px,${-63 * S0 * scaleMul}px) scale(${S0 * scaleMul})`; o.el.style.zIndex = Math.round(o.y + 10); };
   const drawBall = () => { const b = ball; b.el.style.transform = `translate(${b.x}px,${b.y}px)`; const sv = b.el.querySelector('svg'); sv.style.transform = `translate(-50%,calc(-50% - ${b.z}px)) rotate(${b.spin}deg)`; b.el.style.zIndex = Math.round(b.y + 11); };
 
   // ---------- 1) painting the pitch: each team works from its end towards the middle ----------
@@ -246,6 +248,41 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
   const showCard = c => { const k = document.createElement('div'); k.className = 'fcard ' + c; k.style.left = ref.x + 'px'; k.style.top = (ref.y - 64 * S0) + 'px'; field.append(k); setTimeout(() => k.remove(), 1300); };
   const confetti = color => { for (let i = 0; i < 40; i++) { const c = document.createElement('i'); c.className = 'fconf'; c.style.left = rand(0, W) + 'px'; c.style.top = '-10px'; c.style.background = i % 3 ? color : '#ffd23f'; field.append(c); c.animate([{ transform: `translate(0,0) rotate(0)` }, { transform: `translate(${rand(-40, 40)}px,${H * rand(.5, 1)}px) rotate(${rand(200, 720)}deg)`, opacity: 0 }], { duration: rand(1400, 2400), easing: 'ease-in' }).finished.then(() => c.remove()).catch(() => c.remove()); } };
 
+  // the last cat standing: SUPER CAT — plays and keeps goal far better, the more opponents there are
+  const makeSuper = p => {
+    p.super = true; p.el?.classList.add('super'); p.face = 'happy'; setTimeout(() => { if (p.face === 'happy') p.face = ''; }, 1500);
+    say(T.superOn, 3200); banner(T.superBan, 'super', 1800); FX.crowd(true); bubble(p, '💪', 1500);
+  };
+  const superTick = (p, tm, dt, now) => {
+    const opp = teams[1 - tm].filter(active).length, boost = 1 + .15 * opp, sp = p.sp * boost;
+    const myGoalY = tm === 0 ? 0 : H, gy = goalY(tm), owner = ball.owner;
+    const shotAtMe = !owner && (tm === 0 ? ball.vy < -.18 * u : ball.vy > .18 * u) && Math.abs(ball.y - myGoalY) < H * .5;
+    const threat = owner && owner.team !== tm && Math.abs(owner.y - myGoalY) < H * .28;
+    let tx, ty, s2 = sp;
+    if (owner === p) {   // unstoppable run at goal
+      tx = W / 2 + (p.x - W / 2) * .5 + Math.sin(now / 300) * 14; ty = p.y + Math.sign(gy - p.y) * 60; s2 = sp * .95;
+      p.decide = (p.decide || 0) - dt;
+      if (!p.hold && !p.cool && p.decide <= 0) { p.decide = rand(250, 500); if (Math.abs(gy - p.y) < H * .5 && Math.random() < .7) { kick(p, W / 2 + rand(-GW * .35, GW * .35), gy, Math.min(1.05, .8 + .03 * opp), rand(2, 5)); say(pick(T.superShot), 1400); } }
+    } else if (shotAtMe || threat) {   // back in goal in a flash
+      tx = Math.max(W / 2 - GW / 2 + 6, Math.min(W / 2 + GW / 2 - 6, ball.x)); ty = myGoalY + (tm === 0 ? 1 : -1) * Math.min(GA.d, 18 * u); s2 = sp * 1.7;
+      if (shotAtMe) p.pose = 'jump';
+    } else { tx = owner ? owner.x : ball.x + ball.vx * 100; ty = owner ? owner.y : ball.y + ball.vy * 100; }
+    tx = Math.max(4, Math.min(W - 4, tx)); ty = Math.max(4, Math.min(H - 4, ty));
+    const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
+    if (d > 2) { const m = Math.min(d, s2 * dt); p.x += dx / d * m; p.y += dy / d * m; if (Math.abs(dx) > 1) p.left = dx < 0; if (p.pose !== 'jump' || !shotAtMe) p.pose = 'run'; } else p.pose = 'sit';
+    // saves and loose balls
+    if (!ball.owner && !p.cool && ball.z < 22 && Math.hypot(ball.x - p.x, ball.y - p.y) < 16 * u + 6) {
+      const fast = Math.hypot(ball.vx, ball.vy) > .35 * u;
+      let take = !fast;
+      if (fast && !ball.rolled) { ball.rolled = true; take = ball.last?.team === tm || Math.random() < Math.min(.95, .45 + .08 * opp); }
+      if (take) { if (fast && ball.last?.team !== tm) { say(T.superSave, 1600); bubble(p, '🧤', 900); FX.crowd(); } ball.owner = p; ball.last = p; ball.vx = ball.vy = 0; p.hold = 200; }
+    }
+    // tackles
+    if (owner && owner.team !== tm && !p.cool && Math.hypot(owner.x - p.x, owner.y - p.y) < 12 * u + 4) {
+      p.cool = 450; if (Math.random() < Math.min(.95, .6 + .05 * opp)) { ball.owner = p; ball.last = p; p.hold = 200; owner.cool = 700; FX.kick(.6); bubble(owner, pick(['?!', '🙀', 'how?!']), 800); }
+    }
+    draw(p);
+  };
   // sent-off cats sit behind their own goal and cheer… and sneak back on now and then until the referee notices
   const benchSpot = p => { const mates = P.filter(q => q.bench && q.team === p.team), k = Math.max(0, mates.indexOf(p)), side = k % 2 ? 1 : -1, n = Math.floor(k / 2);
     return { x: W / 2 + side * (GW / 2 + 16 + n * 22), y: p.team === 0 ? -14 : H + 16 }; };
@@ -426,6 +463,7 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
   // ---------- the simulation ----------
   for (const p of P) { const h = homeOf(p); p.tx = h.x; p.ty = h.y; }
   say(T.kick, 1800);
+  if (window.__fbSuper) teams[0].slice(1).forEach(p => sendOff(p));   // testing only
   await kickoff(kickTeam); if (closed) return cleanup();
   const loop = new Promise(res => {
     let last = performance.now();
@@ -450,12 +488,14 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
       const owner = ball.owner;
       for (const tm of [0, 1]) {
         const mine = teams[tm].filter(active), fps = mine.filter(p => p.role !== 'gk' && !p.nap);
+        { const alone = mine.length === 1 && phase !== 'end' ? mine[0] : null; if (alone && !alone.super) makeSuper(alone); for (const q of teams[tm]) if (q !== alone && q.super) { q.super = false; q.el?.classList.remove('super'); } }
         const chaser = phase === 'play' && !owner ? nearestTo(fps, ball.x, ball.y) : phase === 'play' && owner && owner.team !== tm ? nearestTo(fps, owner.x, owner.y) : null;
         for (const p of mine) {
           if (p.taken || p.chase) continue;
           p.cool = Math.max(0, p.cool - dt); if (p.hold) p.hold = Math.max(0, p.hold - dt);
           if (p.rolling) { p.rolling = Math.max(0, p.rolling - dt); draw(p); continue; }
           if (p.nap) { p.nap = Math.max(0, p.nap - dt); p.pose = 'sit'; p.face = p.nap ? 'sleep' : ''; draw(p); continue; }
+          if (p.super && phase === 'play') { superTick(p, tm, dt, now); continue; }
           let tx = p.tx, ty = p.ty, sp = p.sp;
           if (p.leaving) { tx = p.tx; ty = p.ty; sp = p.sp * .6; }
           else if (phase === 'play') {
@@ -507,7 +547,7 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
             p.cool = 700; const r = Math.random();
             if (r < .07) { scuffle(owner, p); break; }   // the tackle turns into a brawl
             else if (r < .15) { foul(owner, p); break; }
-            else if (r < .46) { ball.owner = p; ball.last = p; p.hold = 250; owner.cool = 600; FX.kick(.5); }
+            else if (r < (owner.super ? .46 / (1 + .2 * teams[tm].filter(active).length) : .46)) { ball.owner = p; ball.last = p; p.hold = 250; owner.cool = 600; FX.kick(.5); }
           }
           draw(p);
         }
