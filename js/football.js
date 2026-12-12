@@ -12,7 +12,7 @@ const S = {
     yellow: 'Yellow card!', red: 'RED CARD!', off: 'Unfair!! I barely touched him!',
     talk: ['What a pass!', 'He\'s using his tail — is that allowed?', 'VAR is checking… VAR is asleep.', 'Lovely footwork. Pawwork.', 'The keeper is grooming. In the middle of the match.', 'Somebody threw a fish on the pitch!', 'That shot was purr-fect… ly wide.', 'The crowd goes wild! Both of them.', 'He stopped to chase his own tail!', 'Nutmeg! Or catnip-meg?', 'Is that a dive? It\'s definitely a dive.', 'The referee is not impressed.', 'Tiki-taka? More like tiki-meow.', 'Crossbar! Oh, there isn\'t one. Never mind.', 'Lie down, take a nap, get up, score. Classic.'],
     goalTalk: ['What a strike!', 'Into the top corner!', 'The keeper never saw it coming!', 'Pure class!', 'Off the backside — it counts!'],
-    imp: 'The impostor is on the pitch!!', impWin: 'The cats sent it packing!', impLose: 'It got away with a player…'
+    imp: 'THE REFEREE WAS THE IMPOSTOR!!', refSus: 'Wait… what is the referee doing?', newRef: 'A new referee runs on. Hopefully a real one.', impWin: 'The cats sent it packing!', impLose: 'It got away with a player…'
   },
   ar: {
     teams: ['نادي الشوارب', 'اتحاد المخالب'], close: 'إغلاق', goal: 'هدف!', foul: 'خطأ!', pen: 'ضربة جزاء!', saved: 'تصدّي!', miss: 'ضاعت!', half: 'نهاية الشوط الأول', full: 'نهاية المباراة',
@@ -20,7 +20,7 @@ const S = {
     yellow: 'بطاقة صفراء!', red: 'بطاقة حمراء!', off: 'ظلم!! بالكاد لمسته!',
     talk: ['يا لها من تمريرة!', 'يلعب بذيله… هل هذا مسموح؟', 'الفار يراجع… الفار نايم.', 'مهارة رائعة بالمخالب!', 'الحارس يلحس فروه بنص المباراة!', 'أحدهم رمى سمكة بالملعب!', 'تسديدة مثالية… خارج المرمى بمتر.', 'الجمهور يشتعل! الاثنين.', 'توقف ليلحق ذيله!', 'كوبري! من بين الأرجل!', 'هذا تمثيل؟ أكيد تمثيل.', 'الحكم مو مقتنع أبداً.', 'تيكي تاكا؟ تيكي مياو!', 'نام شوية، قام، وسجّل. كلاسيكي.'],
     goalTalk: ['يا لها من قذيفة!', 'في الزاوية العليا!', 'الحارس ما شافها!', 'هدف عالمي!', 'بالظهر… ومحسوب!'],
-    imp: 'الدخيل نزل الملعب!!', impWin: 'القطط طردوه!', impLose: 'هرب ومعه لاعب…'
+    imp: 'الحكم كان هو الدخيل!!', refSus: 'لحظة… شنو يسوي الحكم؟', newRef: 'حكم جديد يدخل الملعب… إن شاء الله حقيقي.', impWin: 'القطط طردوه!', impLose: 'هرب ومعه لاعب…'
   }
 };
 const L = () => S[getLang?.() === 'ar' ? 'ar' : 'en'];
@@ -97,7 +97,17 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
     p.el = sprite(p.v); p.el.style.setProperty('--tc', TEAM[p.team].c); p.el.querySelector('.num').textContent = p.k + 1; if (p.role === 'gk') p.el.classList.add('gk');
   }
   const ref = { x: W * .85, y: H / 2, el: sprite(REF_V, 'ref'), pose: 'sit', left: true };
-  ref.el.querySelector('.cat svg').insertAdjacentHTML('afterbegin', '<defs><pattern id="refStr" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#fff"/><rect width="3" height="6" fill="#111"/></pattern></defs>');
+  const dressRef = el => {   // black-and-white striped kit, black cap, whistle, REF badge, yellow ring
+    const sv = el.querySelector('.cat svg');
+    sv.insertAdjacentHTML('afterbegin', '<defs><pattern id="refStr" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#fff"/><rect width="4" height="8" fill="#111"/></pattern></defs>');
+    const heads = sv.querySelectorAll('.head');
+    const caps = ['<g class="refcap"><path d="M97 33q2-12 16-12 15 0 18 11z" fill="#111"/><path d="M112 31.5l24 2.5-2 2.6-22-2z" fill="#111"/><path d="M100 30q12-5 28-1" stroke="#ffd23f" stroke-width="1.6" fill="none"/></g>',
+                  '<g class="refcap"><path d="M64 31q2-12 20-12 18 0 20 12z" fill="#111"/><path d="M70 29q14-5 28 0" stroke="#ffd23f" stroke-width="1.6" fill="none"/><path d="M76 30h18l2 3H74z" fill="#222"/></g>'];
+    heads.forEach((h, i) => h.insertAdjacentHTML('beforeend', caps[i] || caps[0]));
+    el.querySelector('.num').textContent = 'REF';
+    el.insertAdjacentHTML('beforeend', '<i class="whistle"></i>');
+  };
+  dressRef(ref.el);
   const ball = { x: W / 2, y: H / 2, z: 0, vx: 0, vy: 0, vz: 0, owner: null, last: null, spin: 0, el: document.createElement('div') };
   ball.el.className = 'fball'; ball.el.innerHTML = '<i class="sh"></i><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9.2" fill="#fff" stroke="#222" stroke-width="1"/><path d="M10 6.2l3.6 2.6-1.4 4.2H7.8L6.4 8.8z" fill="#222"/><path d="M10 .8v5.4M13.6 8.8l5-1.8M12.2 13l3.2 4.4M7.8 13l-3.2 4.4M6.4 8.8l-5-1.8" stroke="#222" stroke-width="1"/></svg>';
   field.append(ball.el);
@@ -131,7 +141,7 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
   ref.el.style.opacity = '1'; ball.el.style.opacity = '1';
 
   // ---------- 2) the match ----------
-  const MATCH = 60000, score = [0, 0]; let clock = 0, phase = 'setup', phaseUntil = 0, kickTeam = Math.random() < .5 ? 0 : 1, half2 = false, talkAt = 6000;
+  const MATCH = window.__fbMatch || 300000, score = [0, 0]; let clock = 0, phase = 'setup', phaseUntil = 0, kickTeam = Math.random() < .5 ? 0 : 1, half2 = false, talkAt = 6000;
   const setScore = () => { st.querySelector('#fsA').textContent = score[0]; st.querySelector('#fsB').textContent = score[1]; };
   const goalY = team => team === 0 ? H : 0;           // where `team` attacks
   const inBox = (x, y, defTeam) => Math.abs(x - W / 2) < PB.w / 2 && (defTeam === 0 ? y < PB.d : y > H - PB.d);
@@ -229,12 +239,18 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
   const confetti = color => { for (let i = 0; i < 40; i++) { const c = document.createElement('i'); c.className = 'fconf'; c.style.left = rand(0, W) + 'px'; c.style.top = '-10px'; c.style.background = i % 3 ? color : '#ffd23f'; field.append(c); c.animate([{ transform: `translate(0,0) rotate(0)` }, { transform: `translate(${rand(-40, 40)}px,${H * rand(.5, 1)}px) rotate(${rand(200, 720)}deg)`, opacity: 0 }], { duration: rand(1400, 2400), easing: 'ease-in' }).finished.then(() => c.remove()).catch(() => c.remove()); } };
 
   // the impostor can crash the match
-  let impAt = Math.random() < .55 ? rand(16000, 42000) : Infinity, imp = null;
+  let impAt = window.__fbImp || rand(25000, 70000), imp = null;   // the referee is not what he seems… (again and again)
   const impostor = () => script(async () => {
     const victims = P.filter(p => active(p) && p.role !== 'gk'); if (!victims.length) return;
-    const v = pick(victims); FX.whistle(3); say(T.imp, 3000); await banner(T.susp, 'susp', 1200);
+    const v = pick(victims);
+    // the referee stops, trembles… and his disguise comes off
+    ref.gone = true; ref.pose = 'sit'; draw(ref); FX.whistle(3); say(T.refSus, 2000);
+    ref.el.querySelector('.cat').classList.add('glitch'); if (Sound.on) Sound.growl?.(); await sleep(1100);
+    say(T.imp, 3000); banner(T.susp, 'susp', 1200);
     const al = document.createElement('div'); al.className = 'alien falien'; al.innerHTML = ALIEN_SVG; field.append(al);
-    const A = { x: v.x < W / 2 ? -30 : W + 30, y: v.y }; let rescued = false;
+    const A = { x: ref.x, y: ref.y }; let rescued = false;
+    ref.el.style.visibility = 'hidden'; ref.el.querySelector('.cat').classList.remove('glitch');
+    al.animate([{ opacity: 0, filter: 'brightness(3)' }, { opacity: 1, filter: 'none' }], { duration: 380 });
     al.addEventListener('pointerdown', e => { e.stopPropagation(); rescued = true; });
     const put = () => { al.style.transform = `translate(${A.x}px,${A.y}px) translate(-50%,-100%) scale(${S0 * 1.6})`; al.style.zIndex = Math.round(A.y + 20); };
     ball.owner = null; ball.vx = ball.vy = 0;
@@ -280,6 +296,9 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
       chasers.forEach(c => { c.face = 'sorry'; }); await sleep(1600);
     }
     al.remove();
+    // a new referee jogs on from the touchline
+    ref.x = ref.x < W / 2 ? -20 : W + 20; ref.el.style.visibility = ''; ref.gone = false; ref.tx = W * (ref.x < 0 ? .2 : .8); ref.ty = H / 2; say(T.newRef, 2400);
+    impAt = clock + rand(55000, 100000);
     chasers.forEach(c => { c.chase = false; if (c.face !== 'sorry') c.face = ''; }); setTimeout(() => P.forEach(p => { if (p.face === 'sorry' || p.face === 'mad' || p.face === 'happy') p.face = ''; }), 1800);
     say(T.resume, 1600);
     // drop ball where it stopped
@@ -369,7 +388,7 @@ export async function playMatch(players12, { onImpostorTake } = {}) {
         }
       }
       // ---- referee keeps up with play ----
-      { const rx = ref.tx ?? Math.max(10, Math.min(W - 10, ball.x + (ball.x < W / 2 ? 50 : -50) * u)), ry = ref.ty ?? Math.max(10, Math.min(H - 10, ball.y + 20)); const dx = rx - ref.x, dy = ry - ref.y, d = Math.hypot(dx, dy);
+      if (!ref.gone) { const rx = ref.tx ?? Math.max(10, Math.min(W - 10, ball.x + (ball.x < W / 2 ? 50 : -50) * u)), ry = ref.ty ?? Math.max(10, Math.min(H - 10, ball.y + 20)); const dx = rx - ref.x, dy = ry - ref.y, d = Math.hypot(dx, dy);
         if (d > 3) { const m = Math.min(d, .09 * u * dt); ref.x += dx / d * m; ref.y += dy / d * m; ref.pose = 'walk'; ref.left = dx < 0; } else ref.pose = 'sit'; draw(ref); if (phase === 'play' && !busyScript) { ref.tx = ref.ty = undefined; } }
       // ---- ball ----
       if (ball.owner && active(ball.owner) && !ball.owner.taken) { const o = ball.owner; ball.x = o.x + (o.left ? -7 : 7) * u; ball.y = o.y + 2; ball.z = 0; ball.spin += (Math.abs(o.vx) + 3) * .8; }
