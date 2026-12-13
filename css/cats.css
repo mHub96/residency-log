@@ -342,3 +342,10 @@ body.fb-on{overflow:hidden}
 @keyframes spk{from{transform:translate(0,0) scale(.2)}50%{transform:translate(var(--dx,0),var(--dy,0)) scale(1.2)}to{transform:translate(var(--dx,0),var(--dy,0)) scale(0);opacity:0}}
 .shine{position:fixed;inset:0;z-index:2147483001;pointer-events:none;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.55) 45%,rgba(255,255,255,.15) 52%,transparent 60%) no-repeat;background-size:250% 100%;animation:shn 1.2s ease-in-out forwards}
 @keyframes shn{from{background-position:120% 0}to{background-position:-60% 0}}
+/* the tamed lonely cat: blush + play ball */
+.cat.blush .head::after,.cat.blush svg{filter:drop-shadow(0 0 4px rgba(255,120,160,.55))}
+.yarn{position:absolute;left:0;top:0;z-index:41;width:30px;height:30px;margin:-15px 0 0 -15px;pointer-events:auto;cursor:grab;touch-action:none}
+.yarn.held{cursor:grabbing;scale:1.15}
+.yarn svg{width:100%;height:100%;display:block;filter:drop-shadow(0 3px 3px rgba(0,0,0,.3))}
+.yarntrail{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;z-index:40;pointer-events:none}
+.yarntrail path{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.8}

@@ -189,7 +189,7 @@ const Sound = {
 const mine = cat => fallen.find(k => k.cat === cat && !k.wild) || null;
 const wildOf = cat => fallen.filter(k => k.cat === cat && k.wild);
 // a lone cat (the count is set to 1): cries for friends away from Settings, and goes a bit wild if left alone
-const lone = { since: 0, cries: 0, lastPlea: 0, scrolled: false };
+const lone = { since: 0, cries: 0, lastPlea: 0, scrolled: false, mad: false, calm: false, pets: [], lastPlay: 0 };
 const isLonely = () => enabled && maxCats === 1 && cats.length === 1;
 const onSettings = () => { const v = document.querySelector('#vMore'); return !!v && !v.hidden; };
 const drop = k => { fallen = fallen.filter(x => x !== k); };
@@ -491,6 +491,64 @@ class Cat {
       for (const c of [this, foe]) { c.el.style.visibility = ''; if (c.mode === 'fight') c.mode = null; if (c.face === 'mad') c.setFace(''); }
     }
   }
+  /* ---- taming the furious lonely cat: pet her a few times and she melts, goes shy, rebuilds what she broke, then wants to play ---- */
+  petWild() {
+    const now = Date.now(); lone.pets = lone.pets.filter(t => now - t < 9000); lone.pets.push(now);
+    this.hearts(1 + lone.pets.length); this.hush();
+    if (lone.pets.length < 4) { this.say(hooks.t('catPetWild').split('|')[lone.pets.length - 1] || '…♡', 'mew'); if (Sound.on) { const st = Sound.purr(); setTimeout(() => st?.(), 1200); } return; }
+    lone.pets = []; this.tame();
+  }
+  async tame() {
+    this.interrupt(); this.holster(); this.hush(); this.mode = 'tame'; lone.calm = true; lone.mad = false; lone.lastPlay = Date.now();
+    try {
+      this.setPose('sit'); this.setFace('happy'); this.el.classList.add('blush'); this.hearts(5);
+      this.say(pick(hooks.t('catShy').split('|')), 'mew', null, 2200); await sleep(2000);
+      // she rebuilds everything she knocked down herself, brick by brick
+      while (this.alive && lone.calm) {
+        const todo = fixList().filter(el => !rebuilding.has(el)); if (!todo.length) break;
+        const [el, r] = todo.map(e => [e, docRect(e)]).sort((a, b) => Math.hypot(a[1].cx - this.x, a[1].bottom - this.y) - Math.hypot(b[1].cx - this.x, b[1].bottom - this.y))[0], b = bounds(), side = r.cx > this.x ? -1 : 1;
+        rebuilding.add(el);
+        try {
+          await this.moveTo(Math.max(b.x0, Math.min(b.x1, r.cx + side * Math.min(60, r.width / 2 + 20))), Math.max(b.y0, Math.min(b.y1, r.bottom + 34)), { run: true, jumpOK: false, force: true });
+          this.left = r.cx < this.x; await rebuild(el, this);
+        } finally { rebuilding.delete(el); }
+      }
+      this.el.classList.remove('blush'); this.setFace('happy'); this.setPose('sit');
+      spawnYarn(this.x + (this.left ? -50 : 50), this.y - 10); lone.lastPlay = Date.now();
+      this.say(pick(hooks.t('catPlayAsk').split('|')), 'any', null, 2200); await sleep(1200); this.setFace('');
+    } finally { this.el.classList.remove('blush'); if (this.mode === 'tame') this.mode = null; }
+  }
+  // fetch: throw the ball (drag and let go) and she runs after it, brings it back to where you threw it from, and waits
+  async fetchGame() {
+    if (!yarn) spawnYarn(this.x + 50, this.y - 10);
+    const y = yarn;
+    if (y.dragging || y.speed() > .05 && !y.fetch) { this.setPose('sit'); this.left = y.x < this.x; this.paint(); await sleep(200); return; }
+    if (y.fetch) {
+      // run to the ball (it may still be rolling)
+      this.setPose('run'); const tk = this.tok;
+      const got = await new Promise(res => { let last = performance.now(); const step = now => { if (tk !== this.tok || !yarn || y.dragging) return res(false); const dt = Math.min(40, now - last); last = now; const dx = y.x - this.x, dy = (y.y + 14) - this.y, d = Math.hypot(dx, dy); if (d < 16) return res(true); const sp = .34; this.x += dx / d * Math.min(d, sp * dt); this.y += dy / d * Math.min(d, sp * dt); this.left = dx < 0; this.draw(); requestAnimationFrame(step); }; requestAnimationFrame(step); });
+      if (!got) return;
+      y.carried = this; y.fetch = false; if (Sound.on && Math.random() < .5) Sound.meow(this.pitch, 'any', this.voice);
+      const back = y.from || { x: scrollX + innerWidth / 2, y: scrollY + innerHeight * .6 }, b = bounds();
+      await this.moveTo(Math.max(b.x0, Math.min(b.x1, back.x)), Math.max(b.y0, Math.min(b.y1, back.y + 20)), { run: true, jumpOK: false, force: true });
+      if (yarn === y && y.carried === this) { y.carried = null; y.vx = (this.left ? -1 : 1) * .05; y.vy = 0; }
+      this.setPose('sit'); this.setFace('happy'); this.hearts(2); this.say(pick(hooks.t('catAgain').split('|')), 'any');
+      await sleep(1400); this.setFace('');
+      return;
+    }
+    // waiting for a throw: sometimes she pats the ball about by herself
+    const d = Math.hypot(y.x - this.x, y.y + 14 - this.y), b = bounds();
+    if (d > 70 || Math.random() < .25) {
+      await this.moveTo(Math.max(b.x0, Math.min(b.x1, y.x + (y.x > this.x ? -26 : 26))), Math.max(b.y0, Math.min(b.y1, y.y + 14)), { jumpOK: false });
+      if (yarn === y && !y.dragging && !y.carried) { this.left = y.x < this.x; this.setPose('bat'); y.vx = (this.left ? -1 : 1) * rand(.12, .3); y.vy = rand(-.08, .08); await sleep(500); }
+    } else { this.left = y.x < this.x; this.setPose(pick(['sit', 'sit', 'crouch'])); await sleep(rand(900, 1600)); }
+  }
+  async sulk() {   // nobody played with her for too long: ball away, and she's furious again
+    lone.calm = false; this.setFace('mad'); this.say(pick(hooks.t('catSulk').split('|')), 'yelp', null, 2000);
+    if (yarn) { yarn.vx = (yarn.x < scrollX + innerWidth / 2 ? -1 : 1) * .9; yarn.vy = -.1; yarn.leaving = true; setTimeout(removeYarn, 1500); }
+    await sleep(1800); this.setFace('');
+    lone.since = Date.now() - 60000; lone.cries = 3; lone.lastPlea = Date.now(); lastRampage = 0;
+  }
   /* ---- the lonely cat, left alone far too long: a cartoon machine gun ---- */
   async rampage() {
     const tk = this.tok; this.mode = 'rampage'; lastRampage = Date.now(); rampGap = rand(8000, 16000);
@@ -677,7 +735,9 @@ class Cat {
       if (down) { moved += d; if (moved > 22) { if (this.sorry) return this.forgive(); startPet(); if (Math.random() < .06) this.hearts(1); } }
       else if (e.pointerType === 'mouse') { hover += d; if (hover > 150) { hover = 0; if (this.sorry) return this.forgive(); startPet(); clearTimeout(hv); hv = setTimeout(endPet, 650); } }
     });
-    const up = () => { if (!down) return; down = null; if (this.sorry) return this.forgive(); if (wildOf(this).length || (this === cats[0] && wrecked())) { endPet(); return this.restoreAll(); } if (this.mode) return; if (moved <= 22) { endPet(); this.flee(); } else endPet(); };
+    const up = () => { if (!down) return; down = null; if (this.sorry) return this.forgive();
+      if (isLonely() && this === cats[0] && !lone.calm && (lone.mad || this.mode === 'rampage')) { endPet(); return this.petWild(); }   // pet her enough and she calms down
+      if (wildOf(this).length || (this === cats[0] && wrecked())) { endPet(); return this.restoreAll(); } if (this.mode) return; if (moved <= 22) { endPet(); this.flee(); } else endPet(); };
     this.el.addEventListener('pointerup', up); this.el.addEventListener('pointercancel', up);
   }
   async flee() {
@@ -814,8 +874,13 @@ class Cat {
             const row = document.querySelector('#catN');
             if (row && !onScreen(row) && !lone.scrolled) { lone.scrolled = true; this.say(hooks.t('catHere'), 'any'); row.scrollIntoView({ behavior: 'smooth', block: 'center' }); await sleep(900); }
           } else lone.scrolled = false;
-        } else { lone.since = 0; lone.cries = 0; lone.scrolled = false; }
+        } else { lone.since = 0; lone.cries = 0; lone.scrolled = false; if (lone.calm) { lone.calm = false; removeYarn(); } }
+        if (isLonely() && lone.calm) {   // tamed: fetch with the user; ignored for too long, she turns furious again
+          if (Date.now() - lone.lastPlay > 25000 && !yarn?.dragging) await this.sulk(); else await this.fetchGame();
+          continue;
+        }
         const wild = isLonely() && !onSettings() && (lone.cries >= 3 || Date.now() - lone.since > 45000);
+        lone.mad = wild;
         if (isLonely() && !builder && fallen.some(k => k.wild) && !candidates(false).length) spawnBuilder();
         if (cracks.length >= 2 && !cleaner && Math.random() < .5) spawnCleaner();
         if (nx && typeof this[nx] === 'function') await this[nx]();
@@ -943,6 +1008,47 @@ async function rebuild(el, cat) {
   if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
   if (!pt.nodes.length) { const w = document.createElement('span'); w.className = 'bricks'; el.append(w); pt.nodes.push(w); }   // now it's a brick wall
 }
+/* ---- the play ball: yarn or a fur ball. Drag it, fling it; it rolls, bounces off the screen edges, trails its thread ---- */
+let yarn = null;
+const rebuilding = new Set();
+function removeYarn() { if (!yarn) return; cancelAnimationFrame(yarn.raf); yarn.el.remove(); yarn.trail.remove(); yarn = null; }
+function spawnYarn(x, y0) {
+  removeYarn();
+  const fur = Math.random() < .4, el = document.createElement('div'); el.className = 'yarn' + (fur ? ' fur' : '');
+  el.innerHTML = fur
+    ? '<svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="12" fill="#b9aea0"/><g stroke="#8f8476" stroke-width="1.4" stroke-linecap="round" fill="none"><path d="M5 9l-3-2M8 4l-1-3M15 3v-3M22 4l2-3M26 10l3-2M28 17h2M26 23l3 2M20 27l1 3M12 27l-1 3M5 23l-3 2M3 16h-3"/></g><circle cx="11" cy="11" r="4" fill="#d4cbbf" opacity=".7"/></svg>'
+    : '<svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="12" fill="#ff6fa3" stroke="#c23a70" stroke-width="1.2"/><g stroke="#ffd1e2" stroke-width="1.3" fill="none" stroke-linecap="round"><path d="M5 12q10-6 20 2"/><path d="M4 17q11-5 22 1"/><path d="M7 22q8-4 16 0"/><path d="M10 5q3 10 1 21"/><path d="M17 4q4 11 1 22"/></g></svg>';
+  layer.append(el);
+  const trail = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); trail.setAttribute('class', 'yarntrail'); trail.innerHTML = `<path stroke="${fur ? '#a89c8d' : '#ff6fa3'}"/>`; layer.append(trail);
+  const Y = yarn = { el, trail, x, y: y0, vx: 0, vy: 0, rot: 0, dragging: false, carried: null, fetch: false, from: null, hist: [], pts: [], speed() { return Math.hypot(this.vx, this.vy); } };
+  let samples = [];
+  el.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); Sound.ensure(); el.setPointerCapture(e.pointerId); Y.dragging = true; Y.carried = null; Y.fetch = false; samples = []; lone.lastPlay = Date.now(); el.classList.add('held'); });
+  el.addEventListener('pointermove', e => { if (!Y.dragging) return; Y.x = e.clientX + scrollX; Y.y = e.clientY + scrollY; samples.push([performance.now(), Y.x, Y.y]); if (samples.length > 6) samples.shift(); lone.lastPlay = Date.now(); });
+  const release = () => {
+    if (!Y.dragging) return; Y.dragging = false; el.classList.remove('held'); lone.lastPlay = Date.now();
+    const a = samples[0], b = samples[samples.length - 1];
+    if (a && b && b[0] - a[0] > 8) { Y.vx = (b[1] - a[1]) / (b[0] - a[0]); Y.vy = (b[2] - a[2]) / (b[0] - a[0]); const sp = Math.hypot(Y.vx, Y.vy); if (sp > 2.2) { Y.vx *= 2.2 / sp; Y.vy *= 2.2 / sp; } }
+    if (Y.speed() > .25) { Y.fetch = true; Y.from = { x: a ? a[1] : Y.x, y: a ? a[2] : Y.y }; }   // a throw: fetch!
+  };
+  el.addEventListener('pointerup', release); el.addEventListener('pointercancel', release);
+  let last = performance.now();
+  const step = now => {
+    if (yarn !== Y) return; const dt = Math.min(40, now - last); last = now;
+    if (Y.carried) { const c = Y.carried; Y.x = c.x + (c.left ? -24 : 24); Y.y = c.y - 20; Y.vx = Y.vy = 0; }
+    else if (!Y.dragging) {
+      Y.x += Y.vx * dt; Y.y += Y.vy * dt; const f = Math.pow(.9965, dt); Y.vx *= f; Y.vy *= f; if (Y.speed() < .01) Y.vx = Y.vy = 0;
+      if (!Y.leaving) { const L = scrollX + 14, R = scrollX + innerWidth - 14, T = scrollY + 70, B = scrollY + innerHeight - 96;
+        if (Y.x < L) { Y.x = L; Y.vx = Math.abs(Y.vx) * .7; } if (Y.x > R) { Y.x = R; Y.vx = -Math.abs(Y.vx) * .7; }
+        if (Y.y < T) { Y.y = T; Y.vy = Math.abs(Y.vy) * .7; } if (Y.y > B) { Y.y = B; Y.vy = -Math.abs(Y.vy) * .7; } }
+      Y.rot += (Y.vx + Y.vy * .3) * dt * 2.2;
+    }
+    el.style.transform = `translate(${Y.x}px,${Y.y}px) rotate(${Y.rot}deg)`;
+    Y.pts.push([Y.x, Y.y]); if (Y.pts.length > 14) Y.pts.shift();
+    trail.firstChild.setAttribute('d', 'M' + Y.pts.map(p => p[0].toFixed(1) + ' ' + (p[1] + 6).toFixed(1)).join('L'));
+    Y.raf = requestAnimationFrame(step);
+  };
+  Y.raf = requestAnimationFrame(step);
+}
 /* ---- the window cleaner: a cat with a squeegee wipes the cracks off the screen, one by one, then polishes the glass ---- */
 let cleaner = null;
 function spawnCleaner() { if (cleaner || !enabled || !layer) return; const used = new Set(cats.map(c => c.v).concat(builder ? [builder.v] : [])); cleaner = new Cleaner(pick(VARIANTS.filter(v => !used.has(v))) || VARIANTS[1]); }
@@ -990,13 +1096,13 @@ class Builder extends Cat {
     await this.walkIn(); if (!this.alive) return;
     this.say(pick(hooks.t('catBuild').split('|')), 'any', null, 1600); await sleep(500);
     while (this.alive && enabled) {
-      const todo = fixList(); if (!todo.length) break;
+      const todo = fixList().filter(e => !rebuilding.has(e)); if (!todo.length) break;
       const el = todo.map(e => [e, docRect(e)]).sort((a, b) => Math.hypot(a[1].cx - this.x, a[1].bottom - this.y) - Math.hypot(b[1].cx - this.x, b[1].bottom - this.y))[0];
       const r = el[1], b = bounds(), side = r.cx > this.x ? -1 : 1;
       await this.moveTo(Math.max(b.x0, Math.min(b.x1, r.cx + side * Math.min(60, r.width / 2 + 20))), Math.max(b.y0, Math.min(b.y1, r.bottom + 34)), { run: true, jumpOK: false, force: true });
       if (!this.alive) return;
       this.left = r.cx < this.x; this.setPose('bat');
-      await rebuild(el[0], this);
+      if (rebuilding.has(el[0])) continue; rebuilding.add(el[0]); try { await rebuild(el[0], this); } finally { rebuilding.delete(el[0]); }
       if (Math.random() < .35) { const bg = document.createElement('div'); bg.className = 'whack build'; bg.textContent = pick(['DONE!', 'SOLID!', 'NEXT!']); bg.style.left = r.cx + 'px'; bg.style.top = r.cy + 'px'; layer.append(bg); setTimeout(() => bg.remove(), 480); }
     }
     if (!this.alive) return;
@@ -1182,7 +1288,7 @@ export const Cats = {
     if (!on) {
       enabled = false; clearTimeout(joinTimer); joinTimer = null;
       fallen.forEach(k => { k.el.getAnimations().forEach(a => a.cancel()); k.el.style.visibility = ''; }); fallen = [];
-      repairAll(); crackLayer?.remove(); crackLayer = null; builder?.remove(); builder = null; cleaner?.remove(); cleaner = null; document.querySelector('.stadium .fclose')?.click();
+      repairAll(); crackLayer?.remove(); crackLayer = null; builder?.remove(); builder = null; cleaner?.remove(); cleaner = null; removeYarn(); lone.calm = false; document.querySelector('.stadium .fclose')?.click();
       cats.forEach(c => c.remove()); cats = []; marks.forEach(m => m.remove()); marks = [];
       document.querySelectorAll('.fall-clone').forEach(c => c.remove()); layer?.remove(); layer = null; fx?.remove(); fx = null; return;
     }
@@ -1207,6 +1313,7 @@ export const Cats = {
   impostor(i = 0) { nextImp = 0; this.act('impostor', i); },                                      // testing hook
   builder() { spawnBuilder(); },
   cleaner() { spawnCleaner(); },
+  madTest() { lone.since = Date.now() - 60000; lone.cries = 3; lone.mad = true; },                       // testing only
   wreckTest(n = 3, c = 3) {   // testing only: knock n things down and crack the glass c times
     const cat = cats[0]; candidates(false).slice(0, n).forEach(el => { fallen.push({ el, cat, wild: true }); fallEl(el, 1); });
     for (let i = 0; i < c; i++) crack(innerWidth * rand(.2, .8), innerHeight * rand(.25, .7), true);
