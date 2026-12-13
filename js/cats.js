@@ -707,16 +707,30 @@ class Cat {
     await sleep(1800); if (this.face === 'sorry' && !this.sorry) this.setFace('');
   }
   // tapping the wild cat puts back everything she knocked down
+  // tapped while she has wrecked things: she says sorry and rebuilds it all herself, brick by brick (no smoke), like the builder
   async restoreAll() {
     const ks = wildOf(this); if ((!ks.length && !wrecked()) || this.mode === 'restore') return;
-    this.mode = 'restore'; this.interrupt(); this.holster(); this.setPose('sit'); this.setFace('sorry');
-    if (Sound.on) Sound.poof();
-    repairAll();
-    ks.forEach((k, i) => setTimeout(() => { if (k.el.isConnected) smoke(docRect(k.el)); setTimeout(() => { k.el.getAnimations().forEach(a => a.cancel()); k.el.style.visibility = ''; drop(k); }, 560); }, i * 160));
-    await sleep(560 + ks.length * 160 + 900);
-    this.say(hooks.t('catSorry'), 'mew'); this.setFace(''); lone.cries = 0; lone.since = Date.now();
-    await sleep(1200); this.mode = null;
+    this.mode = 'restore'; this.interrupt(); this.holster(); this.hush(); this.setPose('sit'); this.setFace('sorry');
+    this.say(hooks.t('catSorry'), 'mew'); await sleep(900);
+    try {
+      while (this.alive) {
+        const set = new Set(fixList()); ks.forEach(k => { if (fallen.includes(k) && k.el.isConnected) set.add(k.el); });
+        const todo = [...set].filter(el => !rebuilding.has(el)); if (!todo.length) break;
+        const [el, r] = todo.map(e => [e, docRect(e)]).sort((a, c) => Math.hypot(a[1].cx - this.x, a[1].bottom - this.y) - Math.hypot(c[1].cx - this.x, c[1].bottom - this.y))[0], bb = bounds(), side = r.cx > this.x ? -1 : 1;
+        rebuilding.add(el);
+        try {
+          await this.moveTo(Math.max(bb.x0, Math.min(bb.x1, r.cx + side * Math.min(60, r.width / 2 + 20))), Math.max(bb.y0, Math.min(bb.y1, r.bottom + 34)), { run: true, jumpOK: false, force: true });
+          this.left = r.cx < this.x; this.setFace('sorry'); await rebuild(el, this);
+        } finally { rebuilding.delete(el); }
+      }
+      // the odd bullet hole left on things still standing, and the cracked glass: tidied away quietly
+      for (const [el, d] of hurt) { d.holes.forEach(h => h.remove()); d.dangle?.cancel(); d.sway?.cancel(); el.style.transformOrigin = ''; if (!patches.has(el)) el.style.position = d.pos; }
+      hurt.clear();
+      const cs = cracks; cracks = []; cs.forEach((c, i) => setTimeout(() => { c.classList.add('heal'); setTimeout(() => c.remove(), 700); }, 150 + i * 90));
+      this.setPose('sit'); this.setFace(''); this.hearts(2);
+    } finally { lone.cries = 0; lone.since = Date.now(); await sleep(800); if (this.mode === 'restore') this.mode = null; }
   }
+
   hearts(n = 3) {
     for (let i = 0; i < n; i++) setTimeout(() => {
       const h = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); h.setAttribute('viewBox', '0 0 24 24'); h.setAttribute('class', 'heart');
