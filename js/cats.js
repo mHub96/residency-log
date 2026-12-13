@@ -165,6 +165,17 @@ const Sound = {
     g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.16, t + .05); g.gain.exponentialRampToValueAtTime(.001, t + (scared ? .35 : .8));
     o.connect(f).connect(g).connect(this.master); o.start(t); lf.start(t); o.stop(t + .85); lf.stop(t + .85);
   },
+  whack() { this.thud(); const c = this.ensure(); if (!c) return; const t = c.currentTime, s = this.noise(.06), f = c.createBiquadFilter(), g = c.createGain(); f.type = 'bandpass'; f.frequency.value = 2600; g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + .06); s.connect(f).connect(g).connect(this.master); s.start(t); },
+  boom() { const c = this.ensure(); if (!c) return; const t = c.currentTime, s = this.noise(1.2), f = c.createBiquadFilter(), g = c.createGain(); f.type = 'lowpass'; f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(120, t + 1); g.gain.setValueAtTime(.32, t); g.gain.exponentialRampToValueAtTime(.001, t + 1.1); s.connect(f).connect(g).connect(this.master); s.start(t);
+    const o = c.createOscillator(), og = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(30, t + .5); og.gain.setValueAtTime(.35, t); og.gain.exponentialRampToValueAtTime(.001, t + .6); o.connect(og).connect(this.master); o.start(t); o.stop(t + .62); },
+  cannon() { this.boom(); },
+  laser() { const c = this.ensure(); if (!c) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.setValueAtTime(1800, t); o.frequency.exponentialRampToValueAtTime(240, t + .14); g.gain.setValueAtTime(.06, t); g.gain.exponentialRampToValueAtTime(.001, t + .15); o.connect(g).connect(this.master); o.start(t); o.stop(t + .16); },
+  squirt() { const c = this.ensure(); if (!c) return; const t = c.currentTime, s = this.noise(.08), f = c.createBiquadFilter(), g = c.createGain(); f.type = 'highpass'; f.frequency.value = 3000; g.gain.setValueAtTime(.05, t); g.gain.exponentialRampToValueAtTime(.001, t + .08); s.connect(f).connect(g).connect(this.master); s.start(t); },
+  shotgun() { this.gun(); this.gun(); this.thud(); },
+  sniper() { this.gun(); const c = this.ensure(); if (!c) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(900, t); o.frequency.exponentialRampToValueAtTime(200, t + .4); g.gain.setValueAtTime(.05, t + .05); g.gain.exponentialRampToValueAtTime(.001, t + .45); o.connect(g).connect(this.master); o.start(t); o.stop(t + .46); },
+  thoomp() { this.thud(); },
+  rocket() { const c = this.ensure(); if (!c) return; const t = c.currentTime, s = this.noise(.7), f = c.createBiquadFilter(), g = c.createGain(); f.type = 'bandpass'; f.frequency.setValueAtTime(600, t); f.frequency.linearRampToValueAtTime(2400, t + .6); g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .7); s.connect(f).connect(g).connect(this.master); s.start(t); },
+  engine() { const c = this.ensure(); if (!c) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = 48; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.05, t + .3); g.gain.exponentialRampToValueAtTime(.001, t + 2.2); const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 300; o.connect(f).connect(g).connect(this.master); o.start(t); o.stop(t + 2.3); },
   glass() { // tinkle of cracking glass
     const c = this.ensure(); if (!c) return; const t = c.currentTime;
     const s = this.noise(.35), hp = c.createBiquadFilter(), g = c.createGain(); hp.type = 'highpass'; hp.frequency.value = 3500; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .35); s.connect(hp).connect(g).connect(this.master); s.start(t);
@@ -184,7 +195,7 @@ const onSettings = () => { const v = document.querySelector('#vMore'); return !!
 const drop = k => { fallen = fallen.filter(x => x !== k); };
 const isFallen = el => fallen.some(k => k.el === el || k.el.contains(el) || el.contains(k.el));
 let nextImp = Date.now() + rand(45000, 110000), kidnap = false;   // the impostor strikes now and then, one at a time
-let lastRampage = 0, partying = false, lastParty = Date.now() - 45000;
+let lastRampage = 0, rampGap = 10000, partying = false, lastParty = Date.now() - 45000;
 let brawling = false, lastBrawl = Date.now() - 25000;   // fights: one at a time, at least 40 s apart
 let fiddler = null, lastFiddle = 0, minusLessons = 0;   // settings mischief: who is pressing, when, and how often '−' cost a friend
 let fx = null, layer = null, cats = [], hooks = { t: k => k, playIcon: () => {} }, fallen = [], marks = [], maxCats = 0, joinTimer = null, enabled = false;
@@ -482,38 +493,65 @@ class Cat {
   }
   /* ---- the lonely cat, left alone far too long: a cartoon machine gun ---- */
   async rampage() {
-    const tk = this.tok; this.mode = 'rampage'; lastRampage = Date.now();
+    const tk = this.tok; this.mode = 'rampage'; lastRampage = Date.now(); rampGap = rand(8000, 16000);
+    const w = nextWeapon(), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     try {
-      this.setPose('sit'); this.setFace('mad'); this.say(pick(hooks.t('catGun').split('|')), 'yelp'); await sleep(900); this.hush();
-      this.draw_gun(); await sleep(500);
-      const bursts = Math.round(rand(4, 7)), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      for (let i = 0; i < bursts; i++) {
-        if (tk !== this.tok || !this.alive || busy()) break;
+      this.setPose('sit'); this.setFace('mad'); this.say(pick(hooks.t('catGun').split('|')) + ' ' + w.icon, 'yelp'); await sleep(800); this.hush();
+      if (w.kind === 'tank') { await this.tankRun(tk); return; }
+      this.draw_gun(w); await sleep(450);
+      const live = () => tk === this.tok && this.alive && !busy();
+      if (w.kind === 'melee') {   // walk up to things and whack them
+        const n = Math.round(rand(4, 7));
+        for (let i = 0; i < n && live(); i++) {
+          const c = candidates(false); let el = c.length ? pick(c) : null, r, hit;
+          if (el) { r = docRect(el); hit = { x: Math.max(r.left + 8, Math.min(r.right - 8, this.x + (r.left + r.width / 2 > this.x ? 30 : -30))), y: r.top + r.height * rand(.3, .7) }; }
+          else hit = { x: scrollX + innerWidth * rand(.25, .75), y: scrollY + innerHeight * rand(.3, .65) };
+          const b = bounds(); this.holster(); await this.moveTo(Math.max(b.x0, Math.min(b.x1, hit.x + (hit.x > this.x ? -40 : 40))), Math.max(b.y0, Math.min(b.y1, hit.y + 30)), { run: true, jumpOK: false }); if (!live()) break;
+          this.left = hit.x < this.x; this.paint(); this.draw_gun(w);
+          for (let k = 0; k < (w.hits || 3) && live(); k++) {
+            this.swing(hit);
+            if (el?.isConnected && el.style.visibility !== 'hidden') damage(el, { x: hit.x + rand(-14, 14), y: hit.y + rand(-8, 8) }, this, w.power, 'dent');
+            else { crack(hit.x - scrollX, hit.y - scrollY, k === 0); if (!reduced) shake(); }
+            await sleep(w.rate);
+          }
+          if (Math.random() < .4) this.say(pick(hooks.t('catGunLaugh').split('|')), 'any'); await sleep(rand(300, 600)); this.hush();
+        }
+        return;
+      }
+      const bursts = Math.round(rand(...(w.bursts || [4, 7])));
+      for (let i = 0; i < bursts && live(); i++) {
         const atYou = Math.random() < .35 || !candidates(false).length;
         let el = null, tgt;
         if (atYou) tgt = { x: scrollX + innerWidth * rand(.22, .78), y: scrollY + innerHeight * rand(.25, .7) };
         else { el = pick(candidates(false)); const r = docRect(el); tgt = { x: r.left + r.width * rand(.2, .8), y: r.top + r.height * rand(.25, .75) }; }
         this.left = tgt.x < this.x; this.paint();
-        const shots = Math.round(rand(6, 12));
-        for (let k = 0; k < shots; k++) {
-          if (tk !== this.tok || !this.alive) break;
-          const hit = { x: tgt.x + rand(-26, 26), y: tgt.y + rand(-14, 14) };
-          this.fire(hit);
-          if (atYou) { if (k === 0 || Math.random() < .25) crack(hit.x - scrollX, hit.y - scrollY, k === 0); if (!reduced && k % 3 === 0) shake(); }
-          else if (el?.isConnected && el.style.visibility !== 'hidden') damage(el, hit, this);
-          await sleep(78);
+        if (w.aim) { this.aimDot(tgt, w.aim); await sleep(w.aim); if (!live()) break; }
+        const shots = Math.round(rand(...w.shots));
+        for (let k = 0; k < shots && live(); k++) {
+          const spread = w.spread || 26;
+          for (let pel = 0; pel < (w.pellets || 1); pel++) {
+            const hit = { x: tgt.x + rand(-spread, spread), y: tgt.y + rand(-spread * .55, spread * .55) };
+            if (w.kind === 'arc' || w.kind === 'rocket') { this.fire(hit, w, true); this.launch(hit, w, atYou ? null : el); }
+            else {
+              this.fire(hit, w, pel > 0);
+              if (atYou) { if (k === 0 || Math.random() < w.crack) crack(hit.x - scrollX, hit.y - scrollY, k === 0 && pel === 0); if (!reduced && k % 3 === 0) shake(); }
+              else if (el?.isConnected && el.style.visibility !== 'hidden') damage(el, hit, this, w.power, w.decal || 'bullet');
+            }
+          }
+          await sleep(w.rate);
         }
-        if (tk !== this.tok) break;
+        if (!live()) break;
         if (Math.random() < .5) this.say(pick(hooks.t('catGunLaugh').split('|')), 'any');
-        await sleep(rand(650, 1300)); this.hush();
+        await sleep(rand(500, 1000)); this.hush();
       }
     } finally {
-      if (tk === this.tok) { this.holster(); this.setFace(''); await sleep(600); this.mode = null; }
+      if (tk === this.tok) { this.holster(); this.setFace(''); await sleep(500); this.mode = null; }
     }
   }
-  draw_gun() {
-    this.holster();
-    const g = document.createElement('div'); g.className = 'gun'; g.innerHTML = `<svg viewBox="0 0 72 30"><rect x="2" y="12" width="20" height="8" rx="3" fill="#8a5a2b" stroke="#3a2718" stroke-width="1.2"/><rect x="18" y="8" width="30" height="11" rx="3" fill="#3b3f46" stroke="#16181c" stroke-width="1.2"/><rect x="46" y="10.5" width="24" height="5" rx="2" fill="#2a2d33" stroke="#16181c" stroke-width="1"/><g fill="#585e68"><rect x="50" y="9" width="2" height="8"/><rect x="56" y="9" width="2" height="8"/><rect x="62" y="9" width="2" height="8"/></g><circle cx="33" cy="23" r="7" fill="#454a52" stroke="#16181c" stroke-width="1.2"/><circle cx="33" cy="23" r="2.4" fill="#2a2d33"/><rect x="22" y="17" width="5" height="9" rx="2" fill="#8a5a2b" stroke="#3a2718" stroke-width="1"/></svg>`;
+  draw_gun(w = WEAPONS.smg) {
+    this.holster(); this.weapon = w;
+    const g = document.createElement('div'); g.className = 'gun w-' + w.id; g.innerHTML = w.svg;
+    Object.assign(g.style, { width: w.w + 'px', height: w.h + 'px', marginLeft: -w.px + 'px', marginTop: -w.py + 'px', transformOrigin: `${w.px}px ${w.py}px` });
     layer.append(g); this.gun = g; this.aimGun(this.left ? -1 : 1, 0);
     g.animate([{ opacity: 0, transform: g.style.transform + ' scale(.4)' }, { opacity: 1, transform: g.style.transform }], { duration: 260, easing: 'cubic-bezier(.3,1.4,.5,1)' });
   }
@@ -524,18 +562,81 @@ class Cat {
     g.style.transform = `rotate(${a}rad)${dx < 0 ? ' scaleY(-1)' : ''}`;
     return a;
   }
-  fire(hit) {
-    if (!this.gun) this.draw_gun();
-    const p = this.gunPivot(), a = this.aimGun(hit.x - p.x, hit.y - p.y), L = 64;
+  aimDot(t, ms) { const d = document.createElement('i'); d.className = 'aimdot'; d.style.left = t.x + 'px'; d.style.top = t.y + 'px'; layer.append(d); setTimeout(() => d.remove(), ms + 80); }
+  swing(hit) {   // melee: a big wind-up and a whack
+    const w = this.weapon, g = this.gun; if (!g) return; const p = this.gunPivot(), a = this.aimGun(hit.x - p.x, hit.y - p.y), base = g.style.transform;
+    g.animate([{ transform: base + ' rotate(-70deg)' }, { transform: base + ' rotate(20deg)', offset: .55 }, { transform: base }], { duration: Math.min(320, w.rate - 20), easing: 'cubic-bezier(.5,0,.2,1)' });
+    setTimeout(() => { const s = document.createElement('div'); s.className = 'whack'; s.textContent = pick(['BONK!', 'WHAM!', 'POW!', 'CLANG!', 'THWACK!']); s.style.left = hit.x + 'px'; s.style.top = hit.y + 'px'; layer.append(s); setTimeout(() => s.remove(), 520); if (Sound.on) Sound.whack(); }, Math.min(170, w.rate * .5));
+    void a;
+  }
+  fire(hit, w = this.weapon || WEAPONS.smg, quiet = false) {
+    if (!this.gun) this.draw_gun(w);
+    const p = this.gunPivot(), a = this.aimGun(hit.x - p.x, hit.y - p.y), L = w.len;
     const tip = { x: p.x + Math.cos(a) * L, y: p.y + Math.sin(a) * L };
-    this.gun.animate([{ translate: '0 0' }, { translate: `${-Math.cos(a) * 4}px ${-Math.sin(a) * 4}px` }, { translate: '0 0' }], { duration: 70 });
-    const fl = document.createElement('div'); fl.className = 'mflash'; fl.style.left = tip.x + 'px'; fl.style.top = tip.y + 'px'; fl.style.rotate = a + 'rad'; layer.append(fl); setTimeout(() => fl.remove(), 70);
-    const tr = document.createElement('div'); tr.className = 'tracer'; const len = Math.hypot(hit.x - tip.x, hit.y - tip.y);
-    Object.assign(tr.style, { left: tip.x + 'px', top: tip.y + 'px', width: len + 'px', rotate: Math.atan2(hit.y - tip.y, hit.x - tip.x) + 'rad' }); layer.append(tr); setTimeout(() => tr.remove(), 60);
-    const sh = document.createElement('div'); sh.className = 'shell'; sh.style.left = (p.x + Math.cos(a) * 30) + 'px'; sh.style.top = (p.y + Math.sin(a) * 30) + 'px'; layer.append(sh);
-    const side = Math.cos(a) < 0 ? 1 : -1;
-    sh.animate([{ transform: 'translate(0,0) rotate(0)' }, { transform: `translate(${side * rand(14, 26)}px,-${rand(16, 30)}px) rotate(${rand(200, 400)}deg)`, offset: .35 }, { transform: `translate(${side * rand(30, 48)}px,${rand(30, 50)}px) rotate(${rand(500, 900)}deg)`, opacity: 0 }], { duration: 600, easing: 'ease-out' }).finished.then(() => sh.remove()).catch(() => sh.remove());
-    if (Sound.on) Sound.gun();
+    if (!quiet) this.gun.animate([{ translate: '0 0' }, { translate: `${-Math.cos(a) * w.kick}px ${-Math.sin(a) * w.kick}px` }, { translate: '0 0' }], { duration: Math.max(70, w.kick * 18) });
+    const fl = document.createElement('div'); fl.className = 'mflash ' + (w.flash || ''); fl.style.left = tip.x + 'px'; fl.style.top = tip.y + 'px'; fl.style.rotate = a + 'rad'; layer.append(fl); setTimeout(() => fl.remove(), 80);
+    if (w.kind === 'gun') {
+      const tr = document.createElement('div'); tr.className = 'tracer ' + (w.tracer || ''); const len = Math.hypot(hit.x - tip.x, hit.y - tip.y);
+      Object.assign(tr.style, { left: tip.x + 'px', top: tip.y + 'px', width: len + 'px', rotate: Math.atan2(hit.y - tip.y, hit.x - tip.x) + 'rad' }); layer.append(tr); setTimeout(() => tr.remove(), w.tracer === 'beam' ? 120 : 60);
+      if (w.shell && !quiet) {
+        const sh = document.createElement('div'); sh.className = 'shell' + (w.shell === 'red' ? ' red' : ''); sh.style.left = (p.x + Math.cos(a) * 30) + 'px'; sh.style.top = (p.y + Math.sin(a) * 30) + 'px'; layer.append(sh);
+        const side = Math.cos(a) < 0 ? 1 : -1;
+        sh.animate([{ transform: 'translate(0,0) rotate(0)' }, { transform: `translate(${side * rand(14, 26)}px,-${rand(16, 30)}px) rotate(${rand(200, 400)}deg)`, offset: .35 }, { transform: `translate(${side * rand(30, 48)}px,${rand(30, 50)}px) rotate(${rand(500, 900)}deg)`, opacity: 0 }], { duration: 600, easing: 'ease-out' }).finished.then(() => sh.remove()).catch(() => sh.remove());
+      }
+    }
+    if (Sound.on && !quiet) (Sound[w.sound] || Sound.gun).call(Sound);
+    return tip;
+  }
+  launch(hit, w, el) {   // grenades arc, rockets fly straight trailing smoke; both go BOOM
+    const p = this.gunPivot(), a = Math.atan2(hit.y - p.y, hit.x - p.x), from = { x: p.x + Math.cos(a) * w.len, y: p.y + Math.sin(a) * w.len };
+    const pr = document.createElement('div'); pr.className = 'proj ' + w.id; pr.innerHTML = w.proj; layer.append(pr);
+    const dist = Math.hypot(hit.x - from.x, hit.y - from.y), dur = Math.max(260, dist / (w.kind === 'rocket' ? .9 : .55)), t0 = performance.now(), arc = w.kind === 'arc' ? Math.min(160, dist * .45) : 0;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur), x = from.x + (hit.x - from.x) * k, y = from.y + (hit.y - from.y) * k - arc * 4 * k * (1 - k);
+      const ang = w.kind === 'arc' ? (now - t0) / 60 : a;
+      pr.style.transform = `translate(${x}px,${y}px) rotate(${ang}rad)`;
+      if (w.kind === 'rocket' && Math.random() < .7) { const sm = document.createElement('i'); sm.className = 'rsmoke'; sm.style.left = x + 'px'; sm.style.top = y + 'px'; layer.append(sm); setTimeout(() => sm.remove(), 900); }
+      if (k < 1) requestAnimationFrame(step); else { pr.remove(); boom(hit.x, hit.y, w.radius, w.power, this); }
+    };
+    requestAnimationFrame(step);
+    void el;
+  }
+  // she rolls in on a cartoon tank, pops out of the hatch, shells the screen, then rolls away and hops out
+  async tankRun(tk) {
+    const b = bounds(), fromLeft = this.x > innerWidth / 2, y = Math.min(b.y1, Math.max(b.y0 + 40, this.y));
+    const t = document.createElement('div'); t.className = 'tank'; t.innerHTML = tankSVG(this.v); layer.append(t);
+    const tur = t.querySelector('.turret'); let x = fromLeft ? scrollX - 90 : scrollX + innerWidth + 90; const face = fromLeft ? 1 : -1;
+    const place = () => { t.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%) scaleX(${face})`; };
+    this.el.style.visibility = 'hidden'; place(); if (Sound.on) Sound.engine?.();
+    const drive = async to => { const sx = x, d = to - sx, dur = Math.abs(d) / .16, t0 = performance.now(); t.classList.add('rolling'); await new Promise(res => { const st = now => { if (tk !== this.tok) return res(); const k = Math.min(1, (now - t0) / dur); x = sx + d * k; place(); if (k < 1) requestAnimationFrame(st); else res(); }; requestAnimationFrame(st); }); t.classList.remove('rolling'); };
+    try {
+      await drive(scrollX + (fromLeft ? innerWidth * rand(.22, .4) : innerWidth * rand(.6, .78)));
+      const shots = Math.round(rand(3, 6));
+      for (let i = 0; i < shots && tk === this.tok && !busy(); i++) {
+        const c = candidates(false), atYou = Math.random() < .3 || !c.length;
+        let tgt; if (atYou) tgt = { x: scrollX + innerWidth * rand(.2, .8), y: scrollY + innerHeight * rand(.2, .6) }; else { const r = docRect(pick(c)); tgt = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+        // turret pivot (in page coords) and aim; the tank is mirrored when facing left
+        const px = x + face * 6, py = y - 44, ang = Math.atan2(tgt.y - py, (tgt.x - px) * face);
+        tur.style.transform = `rotate(${Math.max(-1.2, Math.min(.35, ang))}rad)`; await sleep(380); if (tk !== this.tok) break;
+        const muzzle = { x: px + Math.cos(ang) * 52 * face, y: py + Math.sin(Math.max(-1.2, Math.min(.35, ang))) * 52 };
+        t.animate([{ translate: '0 0' }, { translate: `${-face * 6}px 0` }, { translate: '0 0' }], { duration: 220 });
+        const fl = document.createElement('div'); fl.className = 'mflash big'; fl.style.left = muzzle.x + 'px'; fl.style.top = muzzle.y + 'px'; fl.style.rotate = Math.atan2(tgt.y - muzzle.y, tgt.x - muzzle.x) + 'rad'; layer.append(fl); setTimeout(() => fl.remove(), 120);
+        if (Sound.on) Sound.cannon?.();
+        const shell = document.createElement('div'); shell.className = 'proj shell-tank'; layer.append(shell);
+        const dist = Math.hypot(tgt.x - muzzle.x, tgt.y - muzzle.y), dur = Math.max(200, dist / 1.1), t0 = performance.now();
+        await new Promise(res => { const st = now => { const k = Math.min(1, (now - t0) / dur); shell.style.transform = `translate(${muzzle.x + (tgt.x - muzzle.x) * k}px,${muzzle.y + (tgt.y - muzzle.y) * k}px)`; if (k < 1) requestAnimationFrame(st); else res(); }; requestAnimationFrame(st); });
+        shell.remove(); boom(tgt.x, tgt.y, 150, 6, this, atYou);
+        if (Math.random() < .5) this.say(pick(hooks.t('catGunLaugh').split('|')), 'any');
+        await sleep(rand(700, 1200));
+      }
+      tur.style.transform = 'rotate(0)';
+      await drive(fromLeft ? x + innerWidth * .18 : x - innerWidth * .18);
+    } finally {
+      // she hops out; the tank rolls off by itself
+      this.x = Math.max(b.x0, Math.min(b.x1, x)); this.y = y; this.draw(); this.el.style.visibility = '';
+      const go = fromLeft ? scrollX + innerWidth + 120 : scrollX - 120; t.classList.add('rolling');
+      t.animate([{ transform: t.style.transform }, { transform: `translate(${go}px,${y}px) translate(-50%,-100%) scaleX(${face})` }], { duration: 1800, easing: 'ease-in' }).finished.then(() => t.remove()).catch(() => t.remove());
+    }
   }
   holster() { const g = this.gun; this.gun = null; if (g) g.animate([{ opacity: 1 }, { opacity: 0, transform: g.style.transform + ' scale(.4)' }], { duration: 220 }).finished.then(() => g.remove()).catch(() => g.remove()); }
   hush() { this.bubbles?.forEach(b => b.remove()); this.bubbles?.clear(); }
@@ -715,9 +816,10 @@ class Cat {
           } else lone.scrolled = false;
         } else { lone.since = 0; lone.cries = 0; lone.scrolled = false; }
         const wild = isLonely() && !onSettings() && (lone.cries >= 3 || Date.now() - lone.since > 45000);
+        if (isLonely() && !builder && fallen.some(k => k.wild) && !candidates(false).length) spawnBuilder();
         if (nx && typeof this[nx] === 'function') await this[nx]();
         else if (isLonely() && !onSettings() && Date.now() - lone.lastPlea > (wild ? 22000 : 14000)) await this.plead();
-        else if (wild && wildOf(this).length && Date.now() - lone.since > 55000 && Date.now() - lastRampage > 45000 && Math.random() < .55 && !busy()) await this.rampage();
+        else if (wild && Date.now() - lone.since > 20000 && Date.now() - lastRampage > rampGap && Math.random() < .8 && !busy()) await this.rampage();
         else if (wild && Math.random() < .6 && !busy()) await this.push(true);
         else if (wantsToFiddle() && (catControl()?.kind === 'three' || Math.random() < .6)) await this.fiddle();
         else if (footballOn && maxCats === 12 && cats.length >= 4 && !matchOn && nextMatch && Date.now() > nextMatch && !busy() && !kidnap && !brawling && !partying && cats.every(c => c === this || !c.mode) && Math.random() < .5) { football(); await sleep(800); }
@@ -753,17 +855,125 @@ function fallEl(el, dir) {
     { transform: `translate(${dir * 80}px,${fall}px) rotate(${dir * 95}deg)` }
   ], { duration: 1300, easing: 'cubic-bezier(.5,0,.75,.4)', fill: 'forwards' }).finished.then(() => clone.remove()).catch(() => clone.remove());
 }
+
+/* ---- the lonely cat's armoury: cartoon weapons, a different one each time (shuffled deck, no repeats in a row) ---- */
+const WEAPONS = {
+  club:   { id: 'club', icon: '🏏', kind: 'melee', w: 58, h: 16, px: 6, py: 8, len: 54, power: 2, rate: 360, hits: 3,
+            svg: '<svg viewBox="0 0 58 16"><path d="M2 6.5h14l40-4q2 5.5 0 11l-40-4H2z" fill="#c98a4b" stroke="#6b4422" stroke-width="1.3"/><path d="M2 5h10v6H2z" fill="#3a2718"/></svg>' },
+  pan:    { id: 'pan', icon: '🍳', kind: 'melee', w: 56, h: 30, px: 6, py: 15, len: 44, power: 2, rate: 340, hits: 3,
+            svg: '<svg viewBox="0 0 56 30"><rect x="2" y="12.5" width="24" height="5" rx="2.5" fill="#6b4422"/><ellipse cx="40" cy="15" rx="15" ry="13" fill="#3b3f46" stroke="#16181c" stroke-width="1.4"/><ellipse cx="40" cy="14" rx="10.5" ry="9" fill="#5a606a"/><path d="M33 9q5-3 10 0" stroke="#8a919c" stroke-width="1.6" fill="none"/></svg>' },
+  mallet: { id: 'mallet', icon: '🔨', kind: 'melee', w: 66, h: 34, px: 6, py: 17, len: 58, power: 4, rate: 520, hits: 2,
+            svg: '<svg viewBox="0 0 66 34"><rect x="2" y="14.5" width="44" height="5" rx="2.5" fill="#a0703c" stroke="#5c3d1c" stroke-width="1"/><rect x="42" y="3" width="22" height="28" rx="5" fill="#d64545" stroke="#7a1f1f" stroke-width="1.5"/><rect x="42" y="10" width="22" height="4" fill="#ffd23f"/><rect x="42" y="20" width="22" height="4" fill="#ffd23f"/></svg>' },
+  sword:  { id: 'sword', icon: '🗡️', kind: 'melee', w: 64, h: 18, px: 6, py: 9, len: 60, power: 2, rate: 260, hits: 4,
+            svg: '<svg viewBox="0 0 64 18"><rect x="1" y="6.5" width="11" height="5" rx="2" fill="#6b4422"/><rect x="11" y="1.5" width="4" height="15" rx="1.5" fill="#d4a017" stroke="#7a5c0a" stroke-width=".8"/><path d="M15 6h42l6 3-6 3H15z" fill="#dfe6ee" stroke="#7b8794" stroke-width="1"/><path d="M17 9h40" stroke="#fff" stroke-width="1" opacity=".8"/></svg>' },
+  pistol: { id: 'pistol', icon: '🔫', kind: 'gun', w: 36, h: 24, px: 8, py: 14, len: 30, power: 1, rate: 240, shots: [3, 5], bursts: [4, 7], kick: 5, shell: 'brass', crack: .4, sound: 'gun',
+            svg: '<svg viewBox="0 0 36 24"><path d="M3 12l5-1 3 11h-7z" fill="#3a2718"/><rect x="5" y="5" width="28" height="8" rx="2" fill="#4b5059" stroke="#16181c" stroke-width="1.2"/><rect x="26" y="7" width="8" height="4" fill="#2a2d33"/><path d="M14 13q2 4 6 3" stroke="#16181c" stroke-width="1.3" fill="none"/></svg>' },
+  revolver:{ id: 'revolver', icon: '🤠', kind: 'gun', w: 44, h: 26, px: 8, py: 15, len: 40, power: 2, rate: 380, shots: [6, 6], bursts: [3, 5], kick: 8, crack: .5, sound: 'gun',
+            svg: '<svg viewBox="0 0 44 26"><path d="M3 13l6-2 4 13H4z" fill="#8a5a2b" stroke="#3a2718" stroke-width="1"/><rect x="8" y="6" width="12" height="10" rx="3" fill="#9aa3ad" stroke="#4b5057" stroke-width="1.2"/><circle cx="14" cy="11" r="3" fill="#6b737d"/><rect x="19" y="8" width="24" height="5" rx="1.5" fill="#b6bfc8" stroke="#4b5057" stroke-width="1"/></svg>' },
+  water:  { id: 'water', icon: '💦', kind: 'gun', w: 50, h: 30, px: 10, py: 18, len: 46, power: .5, rate: 70, shots: [16, 26], bursts: [3, 5], kick: 2, tracer: 'water', flash: 'water', decal: 'splash', crack: .05, sound: 'squirt',
+            svg: '<svg viewBox="0 0 50 30"><path d="M6 16l7-2 3 14H7z" fill="#ff8a00" stroke="#a35400" stroke-width="1"/><rect x="6" y="8" width="34" height="10" rx="5" fill="#2fb3ff" stroke="#0b6aa0" stroke-width="1.2"/><rect x="38" y="11" width="11" height="4" rx="2" fill="#ffd23f"/><circle cx="20" cy="6" r="5" fill="#9be15d" stroke="#4d8a1e" stroke-width="1"/></svg>' },
+  laser:  { id: 'laser', icon: '✨', kind: 'gun', w: 50, h: 26, px: 9, py: 16, len: 46, power: 1.5, rate: 160, shots: [5, 9], bursts: [3, 5], kick: 3, tracer: 'beam', flash: 'laser', decal: 'scorch', crack: .3, sound: 'laser',
+            svg: '<svg viewBox="0 0 50 26"><path d="M5 14l7-2 3 12H6z" fill="#5b2d83"/><path d="M6 6h26l10 4v6l-10 2H6z" fill="#e9ecf2" stroke="#5b6270" stroke-width="1.2"/><circle cx="44" cy="13" r="4" fill="#ff2e6e"/><rect x="12" y="9" width="14" height="3" rx="1.5" fill="#2fd3ff"/></svg>' },
+  smg:    { id: 'smg', icon: '💥', kind: 'gun', w: 72, h: 30, px: 14, py: 15, len: 64, power: 1, rate: 78, shots: [6, 12], bursts: [4, 7], kick: 4, shell: 'brass', crack: .25, sound: 'gun',
+            svg: '<svg viewBox="0 0 72 30"><rect x="2" y="12" width="20" height="8" rx="3" fill="#8a5a2b" stroke="#3a2718" stroke-width="1.2"/><rect x="18" y="8" width="30" height="11" rx="3" fill="#3b3f46" stroke="#16181c" stroke-width="1.2"/><rect x="46" y="10.5" width="24" height="5" rx="2" fill="#2a2d33" stroke="#16181c" stroke-width="1"/><g fill="#585e68"><rect x="50" y="9" width="2" height="8"/><rect x="56" y="9" width="2" height="8"/><rect x="62" y="9" width="2" height="8"/></g><circle cx="33" cy="23" r="7" fill="#454a52" stroke="#16181c" stroke-width="1.2"/><circle cx="33" cy="23" r="2.4" fill="#2a2d33"/><rect x="22" y="17" width="5" height="9" rx="2" fill="#8a5a2b" stroke="#3a2718" stroke-width="1"/></svg>' },
+  minigun:{ id: 'minigun', icon: '🌀', kind: 'gun', w: 84, h: 34, px: 16, py: 18, len: 80, power: 1, rate: 38, shots: [24, 36], bursts: [3, 5], kick: 2, shell: 'brass', crack: .2, sound: 'gun',
+            svg: '<svg viewBox="0 0 84 34"><rect x="2" y="12" width="22" height="14" rx="5" fill="#545a63" stroke="#16181c" stroke-width="1.2"/><rect x="20" y="9" width="12" height="20" rx="3" fill="#3b3f46"/><g class="barrels" fill="#2a2d33" stroke="#16181c" stroke-width=".8"><rect x="30" y="10" width="52" height="4" rx="2"/><rect x="30" y="15" width="52" height="4" rx="2"/><rect x="30" y="20" width="52" height="4" rx="2"/><rect x="30" y="25" width="52" height="3" rx="1.5"/></g><rect x="74" y="9" width="5" height="20" rx="2" fill="#6b737d"/><rect x="40" y="9" width="5" height="20" rx="2" fill="#6b737d"/></svg>' },
+  shotgun:{ id: 'shotgun', icon: '🎯', kind: 'gun', w: 76, h: 22, px: 16, py: 12, len: 72, power: 1, rate: 720, shots: [2, 3], bursts: [3, 5], pellets: 6, spread: 46, kick: 10, shell: 'red', crack: .5, sound: 'shotgun',
+            svg: '<svg viewBox="0 0 76 22"><path d="M2 10l18-3v9l-14 4z" fill="#8a5a2b" stroke="#3a2718" stroke-width="1.2"/><rect x="18" y="6" width="56" height="5" rx="2" fill="#3b3f46" stroke="#16181c" stroke-width="1"/><rect x="18" y="11" width="50" height="4" rx="2" fill="#4b5059" stroke="#16181c" stroke-width="1"/><rect x="34" y="11" width="16" height="6" rx="2" fill="#a0703c"/></svg>' },
+  sniper: { id: 'sniper', icon: '🔭', kind: 'gun', w: 92, h: 24, px: 18, py: 14, len: 88, power: 6, rate: 200, shots: [1, 1], bursts: [3, 5], aim: 900, kick: 12, shell: 'brass', tracer: 'thick', crack: 1, sound: 'sniper',
+            svg: '<svg viewBox="0 0 92 24"><path d="M2 12l20-4v10l-16 4z" fill="#556b2f" stroke="#2d3a17" stroke-width="1.2"/><rect x="20" y="9" width="70" height="5" rx="2" fill="#3b3f46" stroke="#16181c" stroke-width="1"/><rect x="34" y="2" width="22" height="6" rx="3" fill="#16181c"/><circle cx="56" cy="5" r="3" fill="#4fd1ff"/><path d="M60 14l-4 8M66 14l4 8" stroke="#16181c" stroke-width="1.6"/></svg>' },
+  grenade:{ id: 'grenade', icon: '💣', kind: 'arc', w: 70, h: 30, px: 14, py: 16, len: 64, power: 4, rate: 650, shots: [1, 2], bursts: [3, 5], radius: 100, kick: 8, sound: 'thoomp',
+            proj: '<svg viewBox="0 0 14 14" width="14" height="14"><circle cx="7" cy="7.5" r="6" fill="#4d5a2a" stroke="#222" stroke-width="1"/><rect x="5" y="0" width="4" height="3" fill="#888"/></svg>',
+            svg: '<svg viewBox="0 0 70 30"><path d="M2 14l16-3v9l-12 5z" fill="#556b2f" stroke="#2d3a17" stroke-width="1.2"/><rect x="16" y="7" width="18" height="16" rx="4" fill="#6b7a3a" stroke="#2d3a17" stroke-width="1.2"/><circle cx="25" cy="15" r="5" fill="#4d5a2a"/><rect x="32" y="9" width="36" height="12" rx="4" fill="#3b3f46" stroke="#16181c" stroke-width="1.2"/></svg>' },
+  rpg:    { id: 'rpg', icon: '🚀', kind: 'rocket', w: 96, h: 30, px: 40, py: 16, len: 58, power: 8, rate: 900, shots: [1, 1], bursts: [3, 4], radius: 160, kick: 14, sound: 'rocket',
+            proj: '<svg viewBox="0 0 34 14" width="34" height="14"><path d="M0 4h20l10 3-10 3H0z" fill="#6b7a3a" stroke="#2d3a17" stroke-width="1"/><path d="M26 4l8 3-8 3z" fill="#c0392b"/><path d="M0 1l6 4M0 13l6-4" stroke="#2d3a17" stroke-width="2"/></svg>',
+            svg: '<svg viewBox="0 0 96 30"><rect x="2" y="9" width="90" height="12" rx="6" fill="#6b7a3a" stroke="#2d3a17" stroke-width="1.3"/><path d="M84 7h10l-2 16h-8z" fill="#4d5a2a"/><rect x="30" y="20" width="6" height="9" rx="2" fill="#3a2718"/><rect x="48" y="20" width="5" height="8" rx="2" fill="#3a2718"/><rect x="40" y="4" width="10" height="5" rx="2" fill="#16181c"/><path d="M88 15l8-3v6z" fill="#c0392b"/></svg>' },
+  tank:   { id: 'tank', icon: '🛡️', kind: 'tank' }
+};
+let deck = [], lastW = null;
+function nextWeapon() {
+  if (!deck.length) { deck = Object.keys(WEAPONS).sort(() => Math.random() - .5); if (deck[0] === lastW) deck.push(deck.shift()); }
+  lastW = window.__weapon || deck.shift(); return WEAPONS[lastW];   // __weapon: testing only
+}
+const tankSVG = v => `<svg viewBox="0 0 130 70" width="130" height="70" overflow="visible">
+  <g class="turret" style="transform-origin:66px 26px"><rect x="60" y="21" width="60" height="9" rx="3" fill="#4d5a2a" stroke="#2d3a17" stroke-width="1.4"/><rect x="114" y="19" width="8" height="13" rx="2" fill="#3b4720"/></g>
+  <path d="M40 30q4-16 26-16t26 16z" fill="#6b7a3a" stroke="#2d3a17" stroke-width="1.6"/>
+  <g class="driver"><path d="M52 16q-1-12 10-14 11 2 10 14z" fill="${v.body}" stroke="#3a2b26" stroke-width="1.2"/><path d="M53 6l-1-6 6 4M71 6l1-6-6 4" fill="${v.body}" stroke="#3a2b26" stroke-width="1.2"/><circle cx="58" cy="9" r="1.8" fill="#222"/><circle cx="66" cy="9" r="1.8" fill="#222"/><path d="M60 12.5q2 1.5 4 0" stroke="#222" stroke-width="1" fill="none"/><path d="M50 4l24 0-2 3H52z" fill="#556b2f"/></g>
+  <rect x="14" y="30" width="104" height="18" rx="6" fill="#7d8c44" stroke="#2d3a17" stroke-width="1.6"/><rect x="22" y="34" width="10" height="4" rx="2" fill="#ffd23f"/><path d="M40 40h50" stroke="#2d3a17" stroke-width="1.2" opacity=".5"/>
+  <rect x="8" y="46" width="116" height="20" rx="10" fill="#2a2d33" stroke="#16181c" stroke-width="1.6"/>
+  <g class="wheels" fill="#6b737d" stroke="#16181c" stroke-width="1.2"><circle cx="20" cy="56" r="7"/><circle cx="40" cy="58" r="6"/><circle cx="58" cy="58" r="6"/><circle cx="76" cy="58" r="6"/><circle cx="94" cy="58" r="6"/><circle cx="112" cy="56" r="7"/></g>
+  <path class="tread" d="M10 50h112" stroke="#555" stroke-width="2" stroke-dasharray="4 4"/></svg>`;
+function boom(x, y, radius, power, cat, atYou) {   // explosion: fireball, smoke, sparks; wrecks everything nearby
+  const b = document.createElement('div'); b.className = 'boom'; b.style.left = x + 'px'; b.style.top = y + 'px'; b.style.setProperty('--r', radius + 'px');
+  b.innerHTML = '<i class="ball"></i><i class="ring"></i>' + Array.from({ length: 10 }, (_, i) => `<i class="spark" style="--a:${i * 36 + rand(-12, 12)}deg;--d:${rand(.6, 1) * radius}px"></i>`).join('');
+  layer.append(b); setTimeout(() => b.remove(), 900); smoke({ left: x - radius * .5, top: y - radius * .45, width: radius, height: radius * .8 });
+  if (Sound.on) Sound.boom(); shake(); setTimeout(shake, 120);
+  if (atYou || Math.random() < .25) crack(x - scrollX, y - scrollY, true);
+  for (const el of candidates(false)) { const r = docRect(el), d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)); if (d < radius) damage(el, { x: Math.max(r.left + 6, Math.min(r.right - 6, x)), y: Math.max(r.top + 6, Math.min(r.bottom - 6, y)) }, cat, power * (1 - d / radius) + 1, 'scorch'); }
+}
+
+/* ---- the builder: when the lonely cat has knocked down everything, a cat in a hard hat runs in and patches it all back up
+   with planks and screws, as fast as she can — while the lonely one carries on wrecking ---- */
+const patches = new Map();   // element → { nodes, pos }
+let builder = null;
+const fixList = () => { const s = new Set(); fallen.filter(k => k.wild).forEach(k => s.add(k.el)); hurt.forEach((d, el) => { if (d.dangle || d.hits >= 3) s.add(el); }); return [...s].filter(el => el.isConnected); };
+function fixOne(el) {
+  const k = fallen.find(x => x.el === el); if (k) { el.getAnimations().forEach(a => a.cancel()); el.style.visibility = ''; drop(k); }
+  const d = hurt.get(el); if (d) { d.holes.forEach(h => h.remove()); d.dangle?.cancel(); d.sway?.cancel(); el.style.transformOrigin = ''; hurt.delete(el); }
+  let pt = patches.get(el); if (!pt) { pt = { nodes: [], pos: d ? d.pos : el.style.position }; patches.set(el, pt); }
+  if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+  if (pt.nodes.length < 6) {   // a plank across it, two screws holding it on
+    const r = el.getBoundingClientRect(), wdt = Math.min(r.width * .7, 120), x = rand(6, Math.max(8, r.width - wdt - 6)), y = rand(4, Math.max(6, r.height - 16)), rot = rand(-14, 14);
+    const pl = document.createElement('span'); pl.className = 'plank'; Object.assign(pl.style, { left: x + 'px', top: y + 'px', width: wdt + 'px', rotate: rot + 'deg' });
+    pl.innerHTML = '<i class="screw" style="left:5px"></i><i class="screw" style="right:5px"></i>'; el.append(pl); pt.nodes.push(pl);
+  }
+}
+function spawnBuilder() { if (builder || !enabled || !layer) return; const used = new Set(cats.map(c => c.v)); builder = new Builder(pick(VARIANTS.filter(v => !used.has(v))) || VARIANTS[0]); }
+class Builder extends Cat {
+  async loop() {
+    this.mode = 'build';
+    this.el.querySelectorAll('svg .head').forEach((h, i) => h.insertAdjacentHTML('beforeend', i === 0
+      ? '<g class="hardhat"><path d="M96 32q1-14 17-14 16 0 18 13z" fill="#ffc400" stroke="#a37c00" stroke-width="1.2"/><path d="M93 32h41" stroke="#e0a800" stroke-width="3" stroke-linecap="round"/><path d="M112 18v12" stroke="#e0a800" stroke-width="2"/></g>'
+      : '<g class="hardhat"><path d="M62 31q2-14 22-14 20 0 22 14z" fill="#ffc400" stroke="#a37c00" stroke-width="1.2"/><path d="M59 31h50" stroke="#e0a800" stroke-width="3" stroke-linecap="round"/><path d="M84 17v13" stroke="#e0a800" stroke-width="2"/></g>'));
+    this.el.classList.add('builder'); this.paint = (orig => () => { orig.call(this); this.el.classList.add('builder'); })(this.paint);
+    await this.walkIn(); if (!this.alive) return;
+    this.say(pick(hooks.t('catBuild').split('|')), 'any', null, 1600); await sleep(500);
+    while (this.alive && enabled) {
+      const todo = fixList(); if (!todo.length) break;
+      const el = todo.map(e => [e, docRect(e)]).sort((a, b) => Math.hypot(a[1].cx - this.x, a[1].bottom - this.y) - Math.hypot(b[1].cx - this.x, b[1].bottom - this.y))[0];
+      const r = el[1], b = bounds(), side = r.cx > this.x ? -1 : 1;
+      await this.moveTo(Math.max(b.x0, Math.min(b.x1, r.cx + side * Math.min(60, r.width / 2 + 20))), Math.max(b.y0, Math.min(b.y1, r.bottom + 34)), { run: true, jumpOK: false, force: true });
+      if (!this.alive) return;
+      this.left = r.cx < this.x; this.setPose('bat');
+      const hits = 3; for (let i = 0; i < hits && this.alive; i++) {   // plank flies up, BANG, screw in
+        const tx = r.left + r.width * rand(.2, .8), ty = r.top + r.height * rand(.25, .75);
+        const lg = document.createElement('div'); lg.className = 'logfly'; layer.append(lg);
+        lg.animate([{ transform: `translate(${this.x}px,${this.y - 30}px) rotate(0)` }, { transform: `translate(${(this.x + tx) / 2}px,${Math.min(this.y, ty) - 50}px) rotate(200deg)`, offset: .5 }, { transform: `translate(${tx}px,${ty}px) rotate(380deg)` }], { duration: 260, easing: 'ease-out' }).finished.then(() => lg.remove()).catch(() => lg.remove());
+        await sleep(240);
+        const bg = document.createElement('div'); bg.className = 'whack build'; bg.textContent = pick(['BANG!', 'TAP TAP', 'SCREW!', 'KNOCK!', 'ZZZRT!']); bg.style.left = tx + 'px'; bg.style.top = ty + 'px'; layer.append(bg); setTimeout(() => bg.remove(), 480);
+        if (Sound.on) Sound.whack(); this.setPose(i % 2 ? 'bat' : 'sit');
+        await sleep(110);
+      }
+      fixOne(el[0]); smoke({ left: r.left, top: r.top, width: r.width, height: r.height });
+    }
+    if (!this.alive) return;
+    this.setPose('sit'); this.say(pick(hooks.t('catBuilt').split('|')), 'any', null, 1600); await sleep(1300);
+    // off she goes, to the nearest edge
+    await this.moveTo(this.x < innerWidth / 2 ? -W : innerWidth + W, this.y, { run: true, jumpOK: false, force: true });
+    this.remove(); if (builder === this) builder = null;
+  }
+}
 /* gunfire damage: bullet holes in elements (they shake, then dangle from one corner, then fall), cracks in the screen glass */
 const hurt = new Map();   // element → { hits, holes: [], pos, dangle }
 let cracks = [], crackLayer = null;
 const wrecked = () => hurt.size > 0 || cracks.length > 0;
-function damage(el, hit, cat) {
+function damage(el, hit, cat, power = 1, kind = 'bullet') {
   let d = hurt.get(el);
   if (!d) { d = { hits: 0, holes: [], pos: el.style.position, ov: el.style.overflow }; hurt.set(el, d); if (getComputedStyle(el).position === 'static') el.style.position = 'relative'; }
-  d.hits++;
+  d.hits += power;
   const r = el.getBoundingClientRect(), hx = hit.x - scrollX - r.left, hy = hit.y - scrollY - r.top;
-  if (hx > 2 && hy > 2 && hx < r.width - 2 && hy < r.height - 2 && d.holes.length < 18) {
-    const h = document.createElement('span'); h.className = 'bhole'; h.style.left = hx + 'px'; h.style.top = hy + 'px'; h.style.rotate = rand(0, 360) + 'deg'; el.append(h); d.holes.push(h);
+  if (hx > 2 && hy > 2 && hx < r.width - 2 && hy < r.height - 2 && d.holes.length < 18 && kind !== 'none') {
+    const h = document.createElement('span'); h.className = kind === 'bullet' ? 'bhole' : 'bhole ' + kind; h.style.left = hx + 'px'; h.style.top = hy + 'px'; h.style.rotate = rand(0, 360) + 'deg'; el.append(h); d.holes.push(h);
   }
   for (let i = 0; i < 3; i++) {   // chips
     const c = document.createElement('i'); c.className = 'chip-bit'; c.style.left = hit.x + 'px'; c.style.top = hit.y + 'px'; layer.append(c);
@@ -803,6 +1013,8 @@ function repairAll() {
     setTimeout(() => { d.holes.forEach(h => h.remove()); d.dangle?.cancel(); d.sway?.cancel(); el.style.transformOrigin = ''; el.style.position = d.pos; }, 560);
   }
   hurt.clear();
+  for (const [el, pt] of patches) setTimeout(() => { pt.nodes.forEach(n => n.remove()); if (!hurt.has(el)) el.style.position = pt.pos; }, 560);
+  patches.clear();
   const cs = cracks; cracks = [];
   cs.forEach((c, i) => setTimeout(() => { c.classList.add('heal'); setTimeout(() => c.remove(), 700); }, 200 + i * 90));
 }
@@ -927,7 +1139,7 @@ export const Cats = {
     if (!on) {
       enabled = false; clearTimeout(joinTimer); joinTimer = null;
       fallen.forEach(k => { k.el.getAnimations().forEach(a => a.cancel()); k.el.style.visibility = ''; }); fallen = [];
-      repairAll(); crackLayer?.remove(); crackLayer = null; document.querySelector('.stadium .fclose')?.click();
+      repairAll(); crackLayer?.remove(); crackLayer = null; builder?.remove(); builder = null; document.querySelector('.stadium .fclose')?.click();
       cats.forEach(c => c.remove()); cats = []; marks.forEach(m => m.remove()); marks = [];
       document.querySelectorAll('.fall-clone').forEach(c => c.remove()); layer?.remove(); layer = null; fx?.remove(); fx = null; return;
     }
@@ -950,6 +1162,7 @@ export const Cats = {
     clearTimeout(joinTimer); joinTimer = null; football(); return 'ok';
   },                                                                       // testing hook
   impostor(i = 0) { nextImp = 0; this.act('impostor', i); },                                      // testing hook
+  builder() { spawnBuilder(); },                                                                    // testing hook
   rampage(i = 0) { lastRampage = 0; this.act('rampage', i); },                                       // testing hook
   party(i = 0) { lastParty = 0; this.act('teaParty', i); },                                         // testing hook
   fight(i = 0) { lastBrawl = 0; this.act('brawl', i); },                                              // testing hook
