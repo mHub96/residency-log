@@ -1022,8 +1022,17 @@ function spawnYarn(x, y0) {
   const trail = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); trail.setAttribute('class', 'yarntrail'); trail.innerHTML = `<path stroke="${fur ? '#a89c8d' : '#ff6fa3'}"/>`; layer.append(trail);
   const Y = yarn = { el, trail, x, y: y0, vx: 0, vy: 0, rot: 0, dragging: false, carried: null, fetch: false, from: null, hist: [], pts: [], speed() { return Math.hypot(this.vx, this.vy); } };
   let samples = [];
-  el.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); Sound.ensure(); el.setPointerCapture(e.pointerId); Y.dragging = true; Y.carried = null; Y.fetch = false; samples = []; lone.lastPlay = Date.now(); el.classList.add('held'); });
-  el.addEventListener('pointermove', e => { if (!Y.dragging) return; Y.x = e.clientX + scrollX; Y.y = e.clientY + scrollY; samples.push([performance.now(), Y.x, Y.y]); if (samples.length > 6) samples.shift(); lone.lastPlay = Date.now(); });
+  // the ball is placed straight from each pointer event (not on the next animation frame), so it stays exactly under the finger;
+  // the layer's own offset on the page is measured each time instead of assumed
+  const render = () => { el.style.transform = `translate(${Y.x}px,${Y.y}px) rotate(${Y.rot}deg)`; };
+  const toLayer = e => { const r = layer.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  el.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); Sound.ensure(); el.setPointerCapture(e.pointerId); Y.dragging = true; Y.carried = null; Y.fetch = false; samples = []; lone.lastPlay = Date.now(); el.classList.add('held'); const q = toLayer(e); Y.x = q.x; Y.y = q.y; render(); });
+  el.addEventListener('pointermove', e => {
+    if (!Y.dragging) return; e.preventDefault();
+    const evs = e.getCoalescedEvents?.() || []; const last = evs.length ? evs[evs.length - 1] : e;
+    const q = toLayer(last); Y.x = q.x; Y.y = q.y; render();
+    samples.push([performance.now(), Y.x, Y.y]); if (samples.length > 6) samples.shift(); lone.lastPlay = Date.now();
+  });
   const release = () => {
     if (!Y.dragging) return; Y.dragging = false; el.classList.remove('held'); lone.lastPlay = Date.now();
     const a = samples[0], b = samples[samples.length - 1];
@@ -1042,7 +1051,7 @@ function spawnYarn(x, y0) {
         if (Y.y < T) { Y.y = T; Y.vy = Math.abs(Y.vy) * .7; } if (Y.y > B) { Y.y = B; Y.vy = -Math.abs(Y.vy) * .7; } }
       Y.rot += (Y.vx + Y.vy * .3) * dt * 2.2;
     }
-    el.style.transform = `translate(${Y.x}px,${Y.y}px) rotate(${Y.rot}deg)`;
+    if (!Y.dragging) render();
     Y.pts.push([Y.x, Y.y]); if (Y.pts.length > 14) Y.pts.shift();
     trail.firstChild.setAttribute('d', 'M' + Y.pts.map(p => p[0].toFixed(1) + ' ' + (p[1] + 6).toFixed(1)).join('L'));
     Y.raf = requestAnimationFrame(step);
