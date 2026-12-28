@@ -385,3 +385,52 @@ body.gated > :not(.gate):not(script):not(#toast):not(.dlg){display:none!importan
 .stbar.full i{background:linear-gradient(90deg,#f5a524,var(--danger,#c0392b))}
 .stnum{margin:10px 0 2px;font-size:15px}.stnum b{font-size:20px}
 .stfull{color:var(--danger,#c0392b);font-weight:600}
+/* ===== progress: the work card (what you just asked for) and the mini icon (everything still running) ===== */
+.jobsBtn{position:fixed;inset-inline-start:14px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:9000;width:54px;height:54px;border-radius:50%;border:0;padding:0;background:#0f172a;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.jobsBtn.on{display:flex;animation:jbIn .25s cubic-bezier(.3,1.4,.5,1)}
+@keyframes jbIn{from{transform:scale(.4);opacity:0}}
+.jobsBtn svg{position:absolute;inset:4px;width:46px;height:46px;transform:rotate(-90deg)}
+.jobsBtn.idle svg{animation:spinR 1s linear infinite}
+.jobsBtn circle{fill:none;stroke-width:3.2}
+.jobsBtn .tr{stroke:rgba(255,255,255,.18)}
+.jobsBtn .pg{stroke:#3ee0c8;stroke-linecap:round;stroke-dasharray:3 100;transition:stroke-dasharray .35s ease}
+.jobsBtn b{font:800 12px/1 var(--f-body);font-variant-numeric:tabular-nums}
+.jobsBtn i{position:absolute;top:-3px;inset-inline-end:-3px;min-width:19px;height:19px;border-radius:10px;background:#f59e0b;color:#111;font:800 11px/19px var(--f-body);font-style:normal;text-align:center;padding:0 4px}
+.jobsBtn i:empty{display:none}
+.jobsPop{position:fixed;inset-inline-start:14px;bottom:calc(160px + env(safe-area-inset-bottom));z-index:9001;width:min(340px,calc(100vw - 28px));max-height:55vh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 40px rgba(0,0,0,.35);padding:12px 14px;display:none}
+.jobsPop.open{display:block}
+.jobsPop h4{margin:0 0 8px;font-size:15px}
+.jobsPop .job{padding:9px 0;border-top:1px solid var(--line)}
+.jobsPop .job:first-of-type{border-top:0}
+.jobsPop .jt{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.jobsPop .jt b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jobsPop .chip.sm{min-height:28px;padding:0 10px;font-size:12px}
+.jobsPop small{display:block;color:var(--mute);margin:3px 0 6px;font-size:12px;font-variant-numeric:tabular-nums}
+.jobsPop .bar{position:relative;height:6px;border-radius:6px;overflow:hidden;background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.jobsPop .bar i{position:absolute;inset-block:0;inset-inline-start:0;border-radius:6px;background:var(--accent);transition:width .3s}
+.jobsPop .job:not(.known) .bar i{width:35%!important;animation:jbRun 1.2s ease-in-out infinite}
+@keyframes jbRun{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+[dir=rtl] .jobsPop .job:not(.known) .bar i{animation-name:jbRunR}
+@keyframes jbRunR{from{transform:translateX(100%)}to{transform:translateX(-290%)}}
+.workWrap{position:fixed;inset:0;z-index:9100;display:grid;place-items:center;padding:20px;background:rgba(8,14,30,.42);opacity:0;transition:opacity .16s}
+.workWrap.open{opacity:1}
+.workCard{width:min(340px,100%);max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:22px;padding:24px 20px 16px;text-align:center;box-shadow:0 24px 60px rgba(8,14,30,.35)}
+.workCard h3{margin:14px 0 4px;font-size:18px}
+.workCard p{margin:0;color:var(--mute);font-size:14px;min-height:1.5em;font-variant-numeric:tabular-nums}
+.wkRing{position:relative;width:84px;height:84px;margin:0 auto}
+.wkRing i{position:absolute;inset:0;border-radius:50%;border:6px solid color-mix(in srgb,var(--accent) 18%,transparent);border-top-color:var(--accent);animation:spinR 1s linear infinite;will-change:transform}
+.wkRing b{position:absolute;inset:0;display:grid;place-items:center;font-size:19px;font-variant-numeric:tabular-nums}
+.wkBar{position:relative;height:7px;border-radius:7px;margin:14px 0 4px;overflow:hidden;background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.wkBar i{position:absolute;inset:0;border-radius:7px;background:var(--accent);transform-origin:left;animation:wkRun 1.3s ease-in-out infinite;will-change:transform}
+[dir=rtl] .wkBar i{transform-origin:right}
+.workWrap.known .wkBar i{animation:none;transition:transform .25s}
+@keyframes wkRun{0%{transform:translateX(-100%) scaleX(.35)}100%{transform:translateX(100%) scaleX(.35)}}
+.wkSteps{display:flex;gap:6px;margin-top:14px}.wkSteps:empty{display:none}
+.wkSteps span{flex:1;min-width:0;font-size:12px;color:var(--mute)}
+.wkSteps i{display:block;height:4px;border-radius:4px;margin-bottom:5px;background:var(--line)}
+.wkSteps .past i{background:var(--accent)}.wkSteps .on{color:var(--ink);font-weight:700}.wkSteps .on i{background:var(--accent);animation:wkPulse 1.2s infinite}
+@keyframes wkPulse{50%{opacity:.4}}
+.wkBtns{display:flex;flex-direction:column;gap:6px;margin-top:16px}.wkBtns:empty{display:none}.wkBtns .btn{width:100%;margin:0}
+@media (prefers-reduced-motion: reduce){.wkRing i,.jobsBtn.idle svg{animation-duration:2.5s}}
+body.fb-on .jobsBtn{display:none!important}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--mute)}

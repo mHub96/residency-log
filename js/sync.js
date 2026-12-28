@@ -11,6 +11,7 @@
 //   as soon as space frees up.
 // • Push notifications: tags, sign-ups, approvals, password resets and attachment requests.
 import * as db from './db.js';
+import { Jobs } from './jobs.js';
 
 const DEFAULT_API = 'https://residency-log-api.mrjps5-001.workers.dev';
 export const API = (() => { try { return localStorage.getItem('rl.api') || DEFAULT_API; } catch { return DEFAULT_API; } })();   // rl.api: local testing only
@@ -56,6 +57,27 @@ async function call(path, { method = 'GET', body, raw, headers = {} } = {}) {
   return j;
 }
 
+// uploads with progress (fetch cannot report upload progress, XMLHttpRequest can) and downloads read chunk by chunk,
+// so every transfer shows its percentage, size and speed in the progress icon
+function upload(path, body, headers = {}, onProgress) {
+  return new Promise((res, rej) => {
+    const x = new XMLHttpRequest(); x.open('PUT', API + path);
+    if (sess?.token) x.setRequestHeader('Authorization', 'Bearer ' + sess.token); x.setRequestHeader('X-Device', device());
+    for (const k in headers) x.setRequestHeader(k, headers[k]);
+    if (onProgress) x.upload.onprogress = e => onProgress(e.loaded, e.lengthComputable ? e.total : body.size || 0);
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch {} if (x.status >= 200 && x.status < 300) res(j); else { if (x.status === 401 && sess) { signOutLocal(); H.onSignedOut?.(); } rej(new ApiError(x.status, j.error, j.message)); } };
+    x.onerror = () => rej(new ApiError(0, 'offline', H.t?.('syncOffline') || 'Offline'));
+    x.send(body);
+  });
+}
+async function download(res, onProgress, hint = 0) {
+  const total = +res.headers.get('Content-Length') || hint || 0;
+  if (!res.body?.getReader) { const b = await res.blob(); onProgress?.(b.size, total || b.size); return b; }
+  const rd = res.body.getReader(), parts = []; let got = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onProgress?.(got, total); }
+  return new Blob(parts, { type: res.headers.get('Content-Type') || '' });
+}
+
 /* ---------------- outbox ---------------- */
 async function saveOutbox() { await db.rawKvSet(OUT, outbox); emit(); }
 function mark(kind, key) { if (applying || !isApproved()) return; outbox[kind][key] = now(); saveOutbox(); schedule(1500); }
@@ -87,6 +109,7 @@ export async function syncNow() {
   if (!isApproved()) return; if (running) return running;
   running = (async () => {
     emit();
+    const jb = Jobs.start(H.t('jbSync'), { delay: 1500, text: H.t('jbSyncD') });   // routine syncs are quick; a slow one shows in the icon
     try {
       for (let round = 0; round < 8; round++) {
         const snap = JSON.parse(JSON.stringify({ acts: outbox.acts, files: outbox.files, kv: outbox.kv }));
@@ -107,15 +130,17 @@ export async function syncNow() {
         if (changed) H.onRemote?.();
         if (!res.more && !res.conflicts?.length && !queued()) break;
       }
+      jb.set(H.t('jbSyncThumbs'));
       await pushThumbs();
       pumpUploads();
+      jb.set(H.t('jbSyncFiles'));
       await serveInbox(false).catch(() => {});
       await fetchShared().catch(() => {});
       await pollWaiting().catch(() => {});
       await checkNotifications().catch(() => {});
       lastOk = now(); lastErr = '';
     } catch (e) { lastErr = e.message || String(e); if (e.code !== 'offline') console.warn('sync', e); throw e; }
-    finally { running = null; emit(); }
+    finally { jb.done(); running = null; emit(); }
   })();
   return running;
 }
@@ -197,9 +222,11 @@ async function pumpUploads() {
     for (const f of list) {
       if (outbox.files[f.id]) continue;            // its metadata goes first
       const src = f.blob || await H.original?.(f, false); if (!src) continue;   // not reachable without asking (re-pick) — skip
+      const jb = Jobs.start(H.t('jbCloudUp', { x: f.name || 'photo' }), { text: H.t('jbCompress') });
+      try {
       const up = await H.compress?.(src) || src;
       try {
-        const r = await call(`/api/cloud/${encodeURIComponent(f.id)}`, { method: 'PUT', body: up, raw: true, headers: { 'Content-Type': up.type || 'image/jpeg' } });
+        const r = await upload(`/api/cloud/${encodeURIComponent(f.id)}`, up, { 'Content-Type': up.type || 'image/jpeg' }, (a, b) => jb.bytes(a, b || up.size));
         store = { used: r.used, quota: r.quota, full: r.full, checked: now() };
         const cur = await db.get('files', f.id); if (cur) { applying = true; try { await db.rawPut('files', { ...cur, cloud: r.freed ? 'freed' : true }); } finally { applying = false; } }
       } catch (e) {
@@ -207,13 +234,14 @@ async function pumpUploads() {
         if (e.status === 403 || e.status === 413) { const cur = await db.get('files', f.id); if (cur) { applying = true; try { await db.rawPut('files', { ...cur, cloud: e.status === 413 ? 'skip' : cur.cloud }); } finally { applying = false; } } continue; }
         return;   // offline etc.: next sync
       }
+      } finally { jb.done(); }
     }
     H.onStorage?.(store);
   } catch {} finally { pumping = false; }
 }
 // owner
 export const cloudList = () => call('/api/cloud');
-export const cloudFile = async id => (await call(`/api/cloud/${encodeURIComponent(id)}`, { raw: 'response' })).blob();
+export const cloudFile = async (id, onProgress) => download(await call(`/api/cloud/${encodeURIComponent(id)}`, { raw: 'response' }), onProgress);
 export async function cloudFree(ids) { const r = await call('/api/cloud/free', { method: 'POST', body: { ids } }); store = { ...r, checked: now() }; H.onStorage?.(store); schedule(500); return r; }
 
 /* ---------------- account ---------------- */
@@ -289,8 +317,10 @@ const relayed = new Map();
 export const relayedFile = id => relayed.get(id) || null;
 export const isRemote = r => !!sess && !!r && !r.blob && ((r.origin && r.origin !== device()) || (r.owner && r.owner !== me()));
 export async function fromCloud(r, keep = true) {
-  const res = await call(`/api/cloud/${encodeURIComponent(r.id)}`, { raw: 'response' });
-  const blob = await res.blob(), type = blob.type || res.headers.get('Content-Type') || 'image/jpeg';
+  const jb = Jobs.start(H.t('jbDown', { x: r.name || 'photo' }), { text: H.t('jbWait') });
+  let res, blob;
+  try { res = await call(`/api/cloud/${encodeURIComponent(r.id)}`, { raw: 'response' }); blob = await download(res, (a, b) => jb.bytes(a, b)); } finally { jb.done(); }
+  const type = blob.type || res.headers.get('Content-Type') || 'image/jpeg';
   const name = /jpe?g$/i.test(type) && !/\.jpe?g$/i.test(r.name || '') ? (r.name || 'image').replace(/\.[^.]+$/, '') + '.jpg' : (r.name || 'image.jpg');
   const file = new File([blob], name, { type }); relayed.set(r.id, file);
   const rec = await db.get('files', r.id);
@@ -307,7 +337,9 @@ function relayRequest(r, { keep = false } = {}) {
   return new Promise(async (resolve, reject) => {
     try {
       const res = await call('/api/originals', { method: 'POST', body: { file: r.id } });
-      waiting.set(res.id, { fileId: r.id, name: r.name, resolve, reject, keep });
+      const jb = Jobs.start(H.t('jbAsk', { x: r.name || 'file' }), { text: H.t('jbAskD'), delay: keep ? 1500 : 0 });
+      const fin = f => v => { jb.done(); f(v); };
+      waiting.set(res.id, { fileId: r.id, name: r.name, size: r.size, resolve: fin(resolve), reject: fin(reject), keep, jb });
       pollSoon(res.status === 'ready' ? 0 : 2500);
     } catch (e) { reject(e); }
   });
@@ -319,7 +351,8 @@ async function pollWaiting() {
     const s = await call('/api/originals/' + id);
     if (s.status === 'ready') {
       const r = await call(`/api/originals/${id}/data`, { raw: 'response' });
-      const blob = await r.blob(), type = r.headers.get('X-File-Type') || blob.type, name = decodeURIComponent(r.headers.get('X-File-Name') || '') || w.name;
+      w.jb?.title(H.t('jbDown', { x: w.name || 'file' }));
+      const blob = await download(r, (a, b) => w.jb?.bytes(a, b || w.size), w.size), type = r.headers.get('X-File-Type') || blob.type, name = decodeURIComponent(r.headers.get('X-File-Name') || '') || w.name;
       const file = new File([blob], name, { type }); relayed.set(w.fileId, file); waiting.delete(id);
       const rec = await db.get('files', w.fileId);
       if (rec && (w.keep || (rec.owner && rec.owner !== me()))) { applying = true; try { await db.rawPut('files', { ...rec, blob: file }); } finally { applying = false; } H.onRemote?.(); }
@@ -334,7 +367,8 @@ export const inboxItems = () => inbox;
 // send one requested original (the person tapped "Send" and, if needed, picked the file)
 export async function sendOriginal(q, file) {
   try {
-    await call(`/api/originals/${q.id}/data`, { method: 'PUT', body: file, raw: true, headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || q.name || 'file'), 'X-File-Type': file.type || '' } });
+    const jb = Jobs.start(H.t('jbSend', { x: file.name || q.name || 'file' }), { text: H.t('jbWait') });
+    try { await upload(`/api/originals/${q.id}/data`, file, { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || q.name || 'file'), 'X-File-Type': file.type || '' }, (a, b) => jb.bytes(a, b || file.size)); } finally { jb.done(); }
   } catch (e) { if (e.code === 'too_big') { await call(`/api/originals/${q.id}/fail`, { method: 'POST', body: { error: 'too_big' } }).catch(() => {}); dropInbox(q.id); } throw e; }
   dropInbox(q.id);
 }
@@ -349,9 +383,10 @@ export async function serveInbox(interactive) {
     if (!f) { await call(`/api/originals/${q.id}/fail`, { method: 'POST', body: { error: 'not_on_this_device' } }).catch(() => {}); continue; }
     const file = f.blob || await H.original?.(f, interactive);
     if (!file) { left.push({ ...q, name: f.name }); continue; }
+    const jb = Jobs.start(H.t('jbSend', { x: file.name || f.name || 'file' }), { text: H.t('jbWait') });
     try {
-      await call(`/api/originals/${q.id}/data`, { method: 'PUT', body: file, raw: true, headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || f.name), 'X-File-Type': file.type || f.type || '' } });
-    } catch (e) { if (e.code === 'too_big') await call(`/api/originals/${q.id}/fail`, { method: 'POST', body: { error: 'too_big' } }).catch(() => {}); else left.push({ ...q, name: f.name }); }
+      await upload(`/api/originals/${q.id}/data`, file, { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || f.name), 'X-File-Type': file.type || f.type || '' }, (a, b) => jb.bytes(a, b || file.size));
+    } catch (e) { if (e.code === 'too_big') await call(`/api/originals/${q.id}/fail`, { method: 'POST', body: { error: 'too_big' } }).catch(() => {}); else left.push({ ...q, name: f.name }); } finally { jb.done(); }
   }
   inbox = left; if (!sending) H.onInbox?.(inbox);
 }

@@ -34,6 +34,7 @@ const imgSize = dataURL => new Promise(r => { const i = new Image(); i.onload = 
 // ctx: {profile, fileMeta(Map), slotLabel(kind, fileId) -> English label}
 export async function buildPDF(o, ctx) {
   const jsPDF = await libs();
+  ctx.progress?.('build', .05);
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const W = 210, H = 297, M = 18, p = ctx.profile || {}, fm = ctx.fileMeta;
   const INK = [20,24,28], DEEP = [29,43,79], MUTE = [100,106,112], RULE = [196,198,200], TINT = [240,241,244], OK = [36,104,74], BRASS = [168,132,63];
@@ -180,7 +181,9 @@ export async function buildPDF(o, ctx) {
     doc.text('Reduced previews of evidence held by the resident. Originals are available on request.', M, y); y += 6;
     const cols = 3, gap = 6, cw = (W - 2 * M - gap * (cols - 1)) / cols, ch = cw * .78, capH = 11;
     let c = 0;
+    const nAnn = o.items.reduce((k, a) => k + a.files.length, 0); let kAnn = 0;
     for (const a of o.items) for (const id of a.files) {
+      ctx.progress?.('build', .3 + .65 * (kAnn++ / Math.max(1, nAnn)), kAnn, nAnn); await new Promise(r => setTimeout(r, 0));
       const r = fm.get(id); if (!r?.thumb) continue;
       if (y + ch + capH > H - 24) { doc.addPage(); y = 30; c = 0; }
       const x = M + c * (cw + gap);

@@ -3,9 +3,10 @@ import { icon } from './icons.js';
 import { t, setLang, getLang, locale, STR } from './i18n.js';
 import * as db from './db.js';
 import { buildPDF } from './pdf.js';
+import { Jobs, fmtBytes } from './jobs.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.9.4';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.10.0';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -141,14 +142,24 @@ function acceptTypes(accept) {
   }
   return [{ description: 'Files', accept: mime }];
 }
+let jbCancel = null;
 async function pick(accept, multiple) {
+  // On phones the browser copies the chosen file (from Downloads, Drive…) before the page hears anything — a big PDF can
+  // take many seconds. A card says so the whole time, with a Cancel button, so the app never looks frozen.
+  const jb = Jobs.start(t('jbPick'), { text: t('jbPickD'), show: true, after: 600, back: false, cancel: () => jbCancel?.() });
+  let finished = false; const end = v => { if (finished) return v; finished = true; jb.done(); return v; };
   if (canHandles) {
-    try { const hs = await window.showOpenFilePicker({ multiple, types: acceptTypes(accept), excludeAcceptAllOption: false }); return Promise.all(hs.map(async h => ({ file: await h.getFile(), handle: h }))); }
-    catch (e) { if (e.name === 'AbortError') return []; }
+    try { const hs = await window.showOpenFilePicker({ multiple, types: acceptTypes(accept), excludeAcceptAllOption: false }); jb.set(t('jbReading')); return end(await Promise.all(hs.map(async h => ({ file: await h.getFile(), handle: h })))); }
+    catch (e) { if (e.name === 'AbortError') return end([]); }
   }
   return new Promise(res => {
     const i = $('#fileInput'); i.value = ''; i.accept = accept === '*/*' ? '' : accept; i.multiple = !!multiple;
-    i.onchange = () => res([...i.files].map(f => ({ file: f, handle: null }))); i.oncancel = () => res([]); i.click();
+    const back = () => { if (!finished) jb.set(t('jbPickCopy')); };   // the picker closed: the phone is handing the file over now
+    addEventListener('focus', back, { once: true }); const vis = () => { if (!document.hidden) back(); }; document.addEventListener('visibilitychange', vis, { once: true });
+    jbCancel = () => { i.onchange = i.oncancel = null; res(end([])); };
+    i.onchange = () => { jbCancel = null; removeEventListener('focus', back); res(end([...i.files].map(f => ({ file: f, handle: null })))); };
+    i.oncancel = () => { jbCancel = null; removeEventListener('focus', back); res(end([])); };
+    i.click();
   });
 }
 async function makeThumb(file, max = 640) {
@@ -423,7 +434,14 @@ function editForm(kind, existing) {
     if (rm) { const att = rm.closest('.att'); att.style.transition = 'transform .2s, opacity .2s'; att.style.transform = 'scale(.5)'; att.style.opacity = '0'; await sleep(180); st.slots[key].splice(+rm.dataset.rm, 1); dirty = true; drawSlot(key); return; }
     if (e.target.closest('[data-add]')) {
       const got = await pick(s.accept, true);
-      for (const g of got) { const r = await fileRecord(g); added.push(r); st.slots[key].push(r); }
+      if (got.length) await Jobs.wrap(t('jbAttach'), async j => {
+        const total = got.reduce((a, g) => a + (g.file.size || 0), 0); let done = 0;
+        for (const [i, g] of got.entries()) {
+          j.set(t('jbAttachD', { i: i + 1, n: got.length, x: g.file.name, s: fmtBytes(g.file.size || 0) }), total ? done / total : (i / got.length));
+          const r = await fileRecord(g); added.push(r); st.slots[key].push(r); done += g.file.size || 0;
+          drawSlot(key);
+        }
+      });
       if (got.length) { dirty = true; drawSlot(key); }
     }
   };
@@ -433,14 +451,20 @@ function editForm(kind, existing) {
     const miss = K.slots.find(s => s.req && !st.slots[s.key].length);
     if (miss) { const el = body.querySelector(`[data-slot="${miss.key}"]`); el.classList.add('need'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); return toast(t('pleaseAdd', { x: t(miss.l) }), 'info'); }
     const btn = ev.currentTarget; btn.disabled = true;
+    const jb = Jobs.start(t('jbSave'), { show: true, after: 350, back: false, text: t('jbSaveD') });
     try {
       const slotFiles = Object.fromEntries(Object.entries(st.slots).map(([k, v]) => [k, v.map(r => r.id)]));
       const ids = Object.values(slotFiles).flat();
-      for (const r of Object.values(st.slots).flat()) { await db.put('files', r); S.files.set(r.id, r); }
+      const recs = Object.values(st.slots).flat(), total = recs.reduce((a, r) => a + (r.blob?.size || r.size || 0), 0) || 1; let done = 0;
+      for (const [i, r] of recs.entries()) {   // big originals take a moment to store on the phone
+        jb.set(t('jbSaveFile', { i: i + 1, n: recs.length, x: r.name, s: fmtBytes(r.size || 0) }), done / total);
+        await db.put('files', r); S.files.set(r.id, r); done += r.blob?.size || r.size || 0;
+      }
+      jb.set(t('jbSaveD'), 1);
       if (existing) for (const id of existing.files) if (!ids.includes(id)) { await db.del('files', id); S.files.delete(id); }
       const tags = tagField.value();
       if (existing && existing.creator !== Sync.me() && (existing.tags || []).includes(Sync.me()) && !tags.includes(Sync.me())
-        && !await ask(t('untagSelfT'), t('untagSelfB'), t('untagSelf'), true)) { btn.disabled = false; return; }
+        && (jb.done(), !await ask(t('untagSelfT'), t('untagSelfB'), t('untagSelf'), true))) { btn.disabled = false; return; }
       const a = { ...(existing || {}), id: existing?.id || uid(), creator: existing?.creator || Sync.me(), tags, kind, date,
         title: K.desc ? body.querySelector('#fTitle').value.trim() : '', description: K.desc ? body.querySelector('#fDesc').value.trim() : '',
         reflection: body.querySelector('#fRefl').value.trim(), slotFiles, files: ids, created: existing?.created || Date.now(), updated: Date.now() };
@@ -449,8 +473,8 @@ function editForm(kind, existing) {
       sh.close(true); await load(); renderAll();
       if (S.view !== 'log') go('log');
       requestAnimationFrame(() => { const el = $(`#list [data-id="${CSS.escape(a.id)}"]`); if (el) { el.classList.add('fresh'); el.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' }); } });
-      toast(existing ? t('saved') : t('registered'));
-    } catch (err) { btn.disabled = false; toast(t('couldNotSave', { x: err.message || err }), 'info'); }
+      jb.done(); toast(existing ? t('saved') : t('registered'));
+    } catch (err) { jb.done(); btn.disabled = false; toast(t('couldNotSave', { x: err.message || err }), 'info'); }
   };
 }
 
@@ -934,14 +958,17 @@ async function exportSheet() {
     if (F.value > T.value) return toast(t('fromBeforeTo'), 'info');
     const btns = $$('#xGo,#xShare', b); btns.forEach(x => x.disabled = true);
     const sup = b.querySelector('#xS').value.trim(); db.kvSet('supervisor', sup);
+    const jb = Jobs.start(t('jbPdf'), { show: true, back: false, steps: [t('jbPdfS1'), t('jbPdfS2'), t('jbPdfS3')], step: 0, text: t('jbPdfD1') });
     try {
       const enLabel = pr === 'month' || pr === 'last' ? new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(parseD(F.value)) : EN_LABEL[pr];
       const blob = await buildPDF({ items, from: F.value, to: T.value, label: enLabel, supervisor: sup, annex: b.querySelector('#xE').checked, declaration: b.querySelector('#xD').checked, reflections: b.querySelector('#xR').checked, sigResident: b.querySelector('#xD').checked ? sig.res : null, sigSupervisor: b.querySelector('#xD').checked ? sig.sup : null },
-        { profile: S.profile, fileMeta: S.files, kinds: KINDS, targets: S.targets, slotLabel: (a, id) => slotLabelOf(a, id, 'en') });
+        { profile: S.profile, fileMeta: S.files, kinds: KINDS, targets: S.targets, slotLabel: (a, id) => slotLabelOf(a, id, 'en'),
+          progress: (stage, f, i, n) => { if (stage === 'build') { if (jb.stage !== 1) { jb.stage = 1; jb.step(1); } jb.set(n ? t('jbPdfEv', { i, n }) : t('jbPdfD2'), f); } } });
+      jb.step(2, t('jbPdfD3')); jb.set(t('jbPdfD3'), 1);
       const nm = `Residency-Activity-Report_${(S.profile?.full_name || 'resident').replace(/[^\p{L}\p{N}]+/gu, '-')}_${F.value}_to_${T.value}.pdf`;
       if (share ? await shareBlob(blob, nm) : await saveBlob(blob, nm)) toast(share ? t('readyShare') : t('downloaded'), share ? 'share' : 'download'); else await saveBlob(blob, nm);
     } catch (e) { console.error(e); toast(e.message === 'engine' ? t('pdfEngine') : t('pdfFail'), 'info'); }
-    btns.forEach(x => x.disabled = false);
+    jb.done(); btns.forEach(x => x.disabled = false);
   };
   b.querySelector('#xGo').onclick = () => run(false);
   b.querySelector('#xShare')?.addEventListener('click', () => run(true));
@@ -949,17 +976,25 @@ async function exportSheet() {
 
 /* ================= backup ================= */
 async function exportBackup() {
-  const files = await Promise.all([...S.files.values()].map(async r => ({ ...r, handle: undefined, blob: undefined, thumb: r.thumb ? await blobToDataURL(r.thumb) : null })));
-  const data = { app: 'residency-log', version: 2, exported: new Date().toISOString(), profile: S.profile, acts: S.acts, files, targets: S.targets, yearStart: S.yearStart, supervisor: await db.kvGet('supervisor') };
-  await saveBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), `residency-log-backup-${today()}.json`); toast(t('exported'), 'download');
+  await Jobs.wrap(t('jbBackup'), async j => {
+    const recs = [...S.files.values()], files = [];
+    for (const [i, r] of recs.entries()) { if (i % 10 === 0) { j.set(t('jbBackupD', { i: i + 1, n: recs.length }), i / Math.max(1, recs.length)); await sleep(0); } files.push({ ...r, handle: undefined, blob: undefined, thumb: r.thumb ? await blobToDataURL(r.thumb) : null }); }
+    j.set(t('jbBackupW'), 1);
+    const data = { app: 'residency-log', version: 2, exported: new Date().toISOString(), profile: S.profile, acts: S.acts, files, targets: S.targets, yearStart: S.yearStart, supervisor: await db.kvGet('supervisor') };
+    await saveBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), `residency-log-backup-${today()}.json`);
+  });
+  toast(t('exported'), 'download');
 }
 async function importBackup() {
   const got = await pick('.json,application/json', false); if (!got.length) return;
   try {
-    const d = JSON.parse(await got[0].file.text()); if (d.app !== 'residency-log') throw new Error('Not a Residency Log backup');
+    const d = await Jobs.wrap(t('jbReadBackup'), async j => { j.set(fmtBytes(got[0].file.size)); return JSON.parse(await got[0].file.text()); }); if (d.app !== 'residency-log') throw new Error('Not a Residency Log backup');
     if (!await ask(t('importT'), t('importB2', { n: d.acts.length }), t('importBtn'))) return;
-    for (const f of d.files) { if (f.thumb) f.thumb = await (await fetch(f.thumb)).blob(); f.handle = null; delete f.blob; await db.put('files', f); }
-    for (const a of d.acts) await db.put('acts', a);
+    await Jobs.wrap(t('jbImport'), async j => {
+      const n = d.files.length + d.acts.length; let k = 0;
+      for (const f of d.files) { if (k++ % 10 === 0) j.set(t('jbImportD', { i: k, n }), k / n); if (f.thumb) f.thumb = await (await fetch(f.thumb)).blob(); f.handle = null; delete f.blob; await db.put('files', f); }
+      for (const a of d.acts) { if (k++ % 10 === 0) j.set(t('jbImportD', { i: k, n }), k / n); await db.put('acts', a); }
+    });
     if (d.profile && !S.profile) await db.kvSet('profile', d.profile);
     if (d.targets && !Object.keys(S.targets).length) await db.kvSet('targets', d.targets);
     if (d.yearStart && !S.yearStart) await db.kvSet('yearStart', d.yearStart);
@@ -982,12 +1017,13 @@ function gate(mode = 'in', email = '') {
     document.body.classList.add('gated');
     let g = $('#gate'); if (!g) { g = document.createElement('div'); g.id = 'gate'; g.className = 'gate'; document.body.append(g); }
     const done = () => { g.classList.add('out'); setTimeout(() => { g.remove(); document.body.classList.remove('gated'); }, 420); resolve(Sync.user()); };
-    const after = u => { if (u.status === 'approved') done(); else show('pending'); };
+    const after = u => { gate._jb?.done(); gate._jb = null; if (u.status === 'approved') done(); else show('pending'); };
     const langBtn = `<button class="ib glang" id="gLang" aria-label="${esc(getLang() === 'ar' ? 'English' : 'العربية')}">${icon('globe')}<b>${getLang() === 'ar' ? 'EN' : 'ع'}</b></button>`;
     const brand = `<div class="gbrand"><span class="mark"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/><path d="M12 7v6M9 10h6"/></svg></span><div><h1>Residency Log</h1><p>${esc(t('gateTag'))}</p></div></div>`;
     const field = (id, ic, label, type, extra = '') => `<div class="f"><label for="${id}">${icon(ic)}${label}</label><input class="inp" id="${id}" type="${type}" dir="${id === 'gN' || id === 'gE' ? 'auto' : 'ltr'}" ${extra}></div>`;
     const err = `<p class="err" id="gErr" role="alert"></p>`;
     function show(m, opts = {}) {
+      gate._jb?.done(); gate._jb = null;
       mode = m;
       const u = Sync.user();
       const views = {
@@ -1018,7 +1054,7 @@ function gate(mode = 'in', email = '') {
       g.querySelector('#gLang').onclick = () => { const l = getLang() === 'ar' ? 'en' : 'ar'; setLang(l); ls.set('lang', l); db.kvSet('lang', l); applyLook(); show(mode, opts); };
       g.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { email = g.querySelector('#gE')?.value.trim() || email; show(b.dataset.go); });
       const F = g.querySelector('#gF'), E = g.querySelector('#gErr');
-      const busy = (on, b) => { if (b) b.disabled = on; };
+      const busy = (on, b) => { if (b) b.disabled = on; gate._jb?.done(); gate._jb = on ? Jobs.start(t(mode === 'up' ? 'jbSignUp' : 'jbSignIn'), { show: true, after: 350, back: false, text: t('jbSignD') }) : null; };
       if (F) F.onsubmit = async e => {
         e.preventDefault(); E.textContent = ''; const b = F.querySelector('[type=submit]'); busy(true, b);
         email = g.querySelector('#gE').value.trim(); const pw = g.querySelector('#gP')?.value || '';
@@ -1076,6 +1112,7 @@ async function storageSheet() {
   const D = sh.body.querySelector('#stBakD');
   sh.body.querySelector('#stBak').onclick = async ev => {
     const b = ev.currentTarget; b.disabled = true;
+    const jb = Jobs.start(t('storeBackup'), { show: true, steps: [t('jbZipS1'), t('jbZipS2'), t('jbZipS3')], text: t('jbWait') });
     try {
       const { items } = await Sync.cloudList(); if (!items.length) { toast(t('storeEmpty'), 'info'); return; }
       const PARTMAX = 300 * 1024 ** 2, parts = []; let cur = [], size = 0;
@@ -1089,14 +1126,16 @@ async function storageSheet() {
           let nm = `${(it.owner || 'member').replace(/[\\/:*?"<>|]/g, '_')}/${it.name.replace(/[\\/:*?"<>|]/g, '_')}`.replace(/\.(heic|heif|png|gif|bmp|tiff?)$/i, '.jpg');
           if (!/\.(jpe?g|webp)$/i.test(nm)) nm += '.jpg';
           while (used.has(nm)) nm = nm.replace(/(\.[^.]+)$/, '-' + it.id.slice(0, 4) + '$1'); used.add(nm);
-          entries.push({ name: nm, blob: await Sync.cloudFile(it.id), time: it.created });
+          jb.step(0); jb.title(t('storeBackup') + (parts.length > 1 ? ` (${p + 1}/${parts.length})` : ''));
+          entries.push({ name: nm, blob: await Sync.cloudFile(it.id, (a, bb) => jb.bytes(a, bb || it.size, t('storeBackingUp', { i: done.length + i + 1, n: items.length }))), time: it.created });
         }
-        const zip = await makeZip(entries), nm = `Residency Log cloud images ${stamp}${parts.length > 1 ? ` (part ${p + 1} of ${parts.length})` : ''}.zip`;
+        jb.step(1, t('jbZipD'));
+        const zip = await makeZip(entries, (a, bb) => jb.bytes(a, bb, t('jbZipD'))); jb.step(2, t('jbZipS3')); const nm = `Residency Log cloud images ${stamp}${parts.length > 1 ? ` (part ${p + 1} of ${parts.length})` : ''}.zip`;
         await saveBlob(zip, nm); done.push(...parts[p].map(x => x.id));
       }
       ls.set('cloudBackedUp', JSON.stringify({ at: Date.now(), ids: done }));
       D.textContent = t('storeBackedUp', { n: done.length }); toast(t('storeBackedUp', { n: done.length }), 'download');
-    } catch (e) { D.textContent = e.message; toast(e.message, 'info'); } finally { b.disabled = false; }
+    } catch (e) { D.textContent = e.message; toast(e.message, 'info'); } finally { jb.done(); b.disabled = false; }
   };
   sh.body.querySelector('#stFree').onclick = async () => {
     let bk; try { bk = JSON.parse(ls.get('cloudBackedUp') || 'null'); } catch {}
@@ -1107,11 +1146,15 @@ async function storageSheet() {
 }
 // minimal ZIP (stored, no compression — JPEGs don't shrink further)
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
-async function makeZip(entries) {
+async function makeZip(entries, onProgress) {
   const out = [], central = []; let off = 0; const te = new TextEncoder();
+  const total = entries.reduce((a, e) => a + e.blob.size, 0) || 1; let doneB = 0;
   for (const e of entries) {
     const data = new Uint8Array(await e.blob.arrayBuffer()), name = te.encode(e.name);
-    let c = 0xFFFFFFFF; for (let i = 0; i < data.length; i++) c = CRC[(c ^ data[i]) & 255] ^ (c >>> 8); c = (c ^ 0xFFFFFFFF) >>> 0;
+    // checksum in 1 MB slices, giving the page a breath between them — no freeze on hundreds of MB
+    let c = 0xFFFFFFFF;
+    for (let s0 = 0; s0 < data.length; s0 += 1048576) { const e1 = Math.min(data.length, s0 + 1048576); for (let i = s0; i < e1; i++) c = CRC[(c ^ data[i]) & 255] ^ (c >>> 8); doneB += e1 - s0; onProgress?.(doneB, total); await new Promise(r => setTimeout(r, 0)); }
+    c = (c ^ 0xFFFFFFFF) >>> 0;
     const d = new Date(e.time || Date.now()), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) & 0xFFFF, dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xFFFF;
     const h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true); h.setUint16(10, dt, true); h.setUint16(12, dd, true);
     h.setUint32(14, c, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
