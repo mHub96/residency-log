@@ -6,7 +6,7 @@ import { buildPDF } from './pdf.js';
 import { Jobs, fmtBytes } from './jobs.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.10.0';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.11.0';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -666,7 +666,7 @@ async function showImage(rect) {
 function askPhone(r, then) {
   toast(t('askPhoneSent'), 'cloud');
   Sync.requestOriginal(r).then(f => { if (then) then(f); else if (!isImg(f.type, f.name)) { const u = URL.createObjectURL(f); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 60000); } })
-    .catch(e => toast(e.code === 'too_big' ? t('origTooBig') : e.code === 'not_found' ? t('origMissing') : t('origFailed'), 'info'));
+    .catch(e => toast(e.code === 'uploading' ? t('origUploading') : e.code === 'too_big' ? t('origTooBig') : e.code === 'not_found' ? t('origMissing') : t('origFailed'), 'info'));
 }
 // share or save the original file exactly as it is — full resolution, nothing re-encoded
 async function shareOriginal() {
@@ -1123,8 +1123,8 @@ async function storageSheet() {
         const entries = [], used = new Set();
         for (let i = 0; i < parts[p].length; i++) {
           const it = parts[p][i]; D.textContent = t('storeBackingUp', { i: done.length + i + 1, n: items.length });
-          let nm = `${(it.owner || 'member').replace(/[\\/:*?"<>|]/g, '_')}/${it.name.replace(/[\\/:*?"<>|]/g, '_')}`.replace(/\.(heic|heif|png|gif|bmp|tiff?)$/i, '.jpg');
-          if (!/\.(jpe?g|webp)$/i.test(nm)) nm += '.jpg';
+          let nm = `${(it.owner || 'member').replace(/[\\/:*?"<>|]/g, '_')}/${it.name.replace(/[\\/:*?"<>|]/g, '_')}`;
+          if (/^image\//.test(it.type || '')) { nm = nm.replace(/\.(heic|heif|png|gif|bmp|tiff?)$/i, '.jpg'); if (!/\.(jpe?g|webp)$/i.test(nm)) nm += '.jpg'; }   // big files (PDFs…) keep their own names
           while (used.has(nm)) nm = nm.replace(/(\.[^.]+)$/, '-' + it.id.slice(0, 4) + '$1'); used.add(nm);
           jb.step(0); jb.title(t('storeBackup') + (parts.length > 1 ? ` (${p + 1}/${parts.length})` : ''));
           entries.push({ name: nm, blob: await Sync.cloudFile(it.id, (a, bb) => jb.bytes(a, bb || it.size, t('storeBackingUp', { i: done.length + i + 1, n: items.length }))), time: it.created });

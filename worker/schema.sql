@@ -32,3 +32,5 @@ CREATE TABLE IF NOT EXISTS cloud (file_id TEXT PRIMARY KEY, shard INTEGER NOT NU
 INSERT OR IGNORE INTO counter VALUES ('full_since', 0);
 -- in each image database:
 -- CREATE TABLE IF NOT EXISTS blobs (id TEXT NOT NULL, part INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (id, part));
+-- big files being uploaded in chunks (v2.11)
+CREATE TABLE IF NOT EXISTS cloud_up (file_id TEXT PRIMARY KEY, shard INTEGER NOT NULL, size INTEGER NOT NULL, type TEXT, created INTEGER NOT NULL);

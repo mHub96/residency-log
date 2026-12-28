@@ -10,7 +10,8 @@
 // • Shared activities: one row per activity. Its members are its creator plus everyone tagged in it. Any member can edit
 //   (latest edit wins) and the change reaches every member. Deleting removes the activity only from that member's log and
 //   removes their tag; tagging them again brings it back. Being tagged adds the activity to your log and notifies you.
-// • Attachments: metadata + small thumbnails here. Images also get a compressed, high-resolution cloud copy (up to 2 GB in all,
+// • Attachments: metadata + small thumbnails here. Images get a compressed, high-resolution cloud copy, and files too big
+//   for the phone-to-phone relay (over 23 MB: big PDFs, slides…) go to the same cloud storage in chunks, unchanged (up to 2 GB in all,
 //   spread over the image databases IMG1…IMG5) so teammates can open them while the uploader's phone is off. When the cloud is
 //   full, new images stay on the phone and are relayed on request as before; the owner is warned to back up and free space.
 //   Other files (and images while the cloud is full) stay on the device they were added from and are relayed on request.
@@ -19,6 +20,7 @@
 const DAY = 864e5, SESSION_DAYS = 90, RELAY_TTL = 3600, MAX_ORIGINAL = 24 * 1024 * 1024, MAX_THUMB = 400 * 1024;
 const enc = new TextEncoder();
 const CLOUD_QUOTA = 2 * 1024 ** 3, SHARD_CAP = 450 * 1000 ** 2, PART = 1900000, MAX_CLOUD = 24 * 1024 * 1024;
+const CHUNK = 4 * PART, MAX_BIG = 400 * 1000 ** 2;   // big files (PDFs, slides…) arrive in 7.6 MB chunks; one file fits in one image database
 
 export default {
   async fetch(req, env, ctx) {
@@ -282,6 +284,50 @@ async function route(req, env, url, ctx) {
 
   /* ---------- cloud copies of images ---------- */
   if (p === '/api/storage' && m === 'GET') { const c = await auth(req, env); return json(await storage(env, c)); }
+  // large files: begin → chunk 0…n-1 → finish (the worker never holds a whole big file in memory)
+  const cb = p.match(/^\/api\/cloud\/([\w.-]+)\/(begin|finish|chunk\/(\d+))$/);
+  if (cb) {
+    const c = await auth(req, env), id = cb[1], what = cb[2];
+    const f = await env.DB.prepare('SELECT user_id FROM files WHERE id=?').bind(id).first();
+    if (!f || f.user_id !== c.user.id) fail(403, 'forbidden');
+    await ensureCloud(env); await env.DB.prepare('CREATE TABLE IF NOT EXISTS cloud_up (file_id TEXT PRIMARY KEY, shard INTEGER NOT NULL, size INTEGER NOT NULL, type TEXT, created INTEGER NOT NULL)').run();
+    if (what === 'begin' && m === 'POST') {
+      const had = await env.DB.prepare('SELECT shard FROM cloud WHERE file_id=?').bind(id).first();
+      if (had) return json({ ok: true, already: true, freed: had.shard < 0, ...(await storage(env, c)) });
+      const b = await body(req), size = +b.size || 0;
+      if (!size || size > MAX_BIG) fail(413, 'too_big', 'File larger than 400 MB');
+      const up = await env.DB.prepare('SELECT * FROM cloud_up WHERE file_id=?').bind(id).first();
+      if (up && up.size === size) return json({ ok: true, chunk: CHUNK, resume: true });
+      const sh = await pickShard(env, size);
+      if (sh < 0) {
+        await env.DB.prepare("INSERT INTO counter (k,v) VALUES ('full_need',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(size).run();
+        await warnFull(env, ctx, c.user); const st = await storage(env, c); return json({ error: 'storage_full', message: 'Cloud storage is full', ...st }, 507);
+      }
+      await env.DB.prepare('INSERT OR REPLACE INTO cloud_up (file_id,shard,size,type,created) VALUES (?,?,?,?,?)').bind(id, sh, size, String(b.type || 'application/octet-stream').slice(0, 120), now()).run();
+      await ensureShard(shards(env)[sh]); await shards(env)[sh].prepare('DELETE FROM blobs WHERE id=?').bind(id).run();
+      return json({ ok: true, chunk: CHUNK });
+    }
+    const up = await env.DB.prepare('SELECT * FROM cloud_up WHERE file_id=?').bind(id).first(); if (!up) fail(409, 'no_upload', 'Upload not started');
+    const S = shards(env)[up.shard]; await ensureShard(S);
+    if (what.startsWith('chunk') && m === 'PUT') {
+      const n = +cb[3], buf = await req.arrayBuffer();
+      if (!buf.byteLength || buf.byteLength > CHUNK || n * CHUNK >= up.size) fail(400, 'bad_chunk');
+      const rows = Math.ceil(buf.byteLength / PART);
+      await S.batch(Array.from({ length: rows }, (_, i) => S.prepare('INSERT OR REPLACE INTO blobs (id,part,data) VALUES (?,?,?)').bind(id, n * 4 + i, buf.slice(i * PART, (i + 1) * PART))));
+      return json({ ok: true });
+    }
+    if (what === 'finish' && m === 'POST') {
+      const parts = Math.ceil(up.size / PART), got = (await S.prepare('SELECT COUNT(*) n, SUM(LENGTH(data)) b FROM blobs WHERE id=?').bind(id).first());
+      if (got.n !== parts || got.b !== up.size) fail(409, 'incomplete', 'Some chunks are missing');
+      await env.DB.batch([
+        env.DB.prepare('INSERT OR REPLACE INTO cloud (file_id,shard,size,parts,type,created) VALUES (?,?,?,?,?,?)').bind(id, up.shard, up.size, parts, up.type, now()),
+        env.DB.prepare('DELETE FROM cloud_up WHERE file_id=?').bind(id),
+        env.DB.prepare('UPDATE files SET rev=? WHERE id=?').bind(await nextRev(env), id)
+      ]);
+      return json({ ok: true, ...(await storage(env, c)) });
+    }
+    fail(405, 'method');
+  }
   const cm = p.match(/^\/api\/cloud\/([\w.-]+)$/);
   if (cm && m === 'PUT') {
     const c = await auth(req, env), id = cm[1];
@@ -312,9 +358,17 @@ async function route(req, env, url, ctx) {
     await ensureCloud(env);
     const r = await env.DB.prepare('SELECT * FROM cloud WHERE file_id=? AND shard>=0').bind(id).first(); if (!r) fail(404, 'not_in_cloud', 'Not in the cloud');
     const S = shards(env)[r.shard]; if (!S) fail(404, 'not_in_cloud');
-    const { results } = await S.prepare('SELECT data FROM blobs WHERE id=? ORDER BY part').bind(id).all();
-    if (results.length !== r.parts) fail(404, 'not_in_cloud', 'Cloud copy incomplete');
-    return new Response(new Blob(results.map(x => new Uint8Array(x.data))), { headers: { 'Content-Type': r.type || 'image/jpeg', 'Cache-Control': 'private, max-age=604800' } });
+    // streamed a few parts at a time, so even a 400 MB file never sits whole in the worker's memory
+    let next = 0;
+    const stream = new ReadableStream({
+      async pull(ctl) {
+        if (next >= r.parts) return ctl.close();
+        const { results } = await S.prepare('SELECT part, data FROM blobs WHERE id=? AND part>=? AND part<? ORDER BY part').bind(id, next, next + 4).all();
+        if (!results.length) return ctl.error(new Error('incomplete'));
+        for (const x of results) ctl.enqueue(new Uint8Array(x.data)); next += 4;
+      }
+    });
+    return new Response(stream, { headers: { 'Content-Type': r.type || 'image/jpeg', 'Content-Length': String(r.size), 'Cache-Control': 'private, max-age=604800' } });
   }
   if (p === '/api/cloud' && m === 'GET') {   // owner: everything in the cloud, for backups
     const c = await auth(req, env); if (c.user.role !== 'owner') fail(403, 'forbidden'); await ensureCloud(env);
@@ -513,6 +567,7 @@ async function warnFull(env, ctx, user) {
 }
 async function dropCloud(env, id, quiet) {
   await ensureCloud(env);
+  try { const up = await env.DB.prepare('SELECT shard FROM cloud_up WHERE file_id=?').bind(id).first(); if (up) { const S0 = shards(env)[up.shard]; if (S0) await S0.prepare('DELETE FROM blobs WHERE id=?').bind(id).run(); await env.DB.prepare('DELETE FROM cloud_up WHERE file_id=?').bind(id).run(); } } catch {}
   const r = await env.DB.prepare('SELECT shard FROM cloud WHERE file_id=?').bind(id).first(); if (!r) return 0;
   if (r.shard < 0 && !quiet) return 0;
   const S = shards(env)[r.shard]; if (S) { await ensureShard(S); await S.prepare('DELETE FROM blobs WHERE id=?').bind(id).run(); }

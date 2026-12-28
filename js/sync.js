@@ -199,17 +199,20 @@ async function fetchShared() {
     if (f.blob || !f.owner || f.owner === me() || fetched.has(f.id)) continue;
     fetched.add(f.id);
     if (f.cloud) { fromCloud(f, true).catch(() => fetched.delete(f.id)); continue; }
+    if (!f.image && (f.size || 0) > RELAY_MAX) { fetched.delete(f.id); continue; }   // too big for the relay: wait for its cloud copy
     requestOriginal(f, { keep: true }).catch(() => fetched.delete(f.id));
   }
 }
 
-/* ---------------- cloud copies of my images ---------------- */
+/* ---------------- cloud copies of my images — and of files too big for the phone-to-phone relay ---------------- */
+export const RELAY_MAX = 23 * 1024 * 1024;   // the relay takes up to 24 MB; anything bigger (PDFs, slides…) goes to cloud storage instead
+const needsCloud = f => f.image || (f.size || 0) > RELAY_MAX;
 // Oldest first, so images that waited while the cloud was full go up before new ones.
 let store = { used: 0, quota: 0, full: false, checked: 0 }, pumping = false;
 export const storageInfo = () => store;
 export async function storage() { const r = await call('/api/storage'); store = { ...r, checked: now() }; H.onStorage?.(store); return store; }
 async function myUploads() {
-  const list = (await db.all('files')).filter(f => f.image && !f.cloud && (!f.owner || f.owner === me()) && (!f.origin || f.origin === device()));
+  const list = (await db.all('files')).filter(f => needsCloud(f) && !f.cloud && (!f.owner || f.owner === me()) && (!f.origin || f.origin === device()));
   return list.sort((a, b) => (a.added || a.lastModified || 0) - (b.added || b.lastModified || 0));
 }
 export const waitingUploads = async () => (await myUploads()).length;
@@ -222,11 +225,12 @@ async function pumpUploads() {
     for (const f of list) {
       if (outbox.files[f.id]) continue;            // its metadata goes first
       const src = f.blob || await H.original?.(f, false); if (!src) continue;   // not reachable without asking (re-pick) — skip
-      const jb = Jobs.start(H.t('jbCloudUp', { x: f.name || 'photo' }), { text: H.t('jbCompress') });
+      const jb = Jobs.start(H.t('jbCloudUp', { x: f.name || 'photo' }), { text: f.image ? H.t('jbCompress') : H.t('jbWait') });
       try {
-      const up = await H.compress?.(src) || src;
+      const up = f.image ? (await H.compress?.(src) || src) : src;
       try {
-        const r = await upload(`/api/cloud/${encodeURIComponent(f.id)}`, up, { 'Content-Type': up.type || 'image/jpeg' }, (a, b) => jb.bytes(a, b || up.size));
+        const r = up.size > RELAY_MAX || !f.image ? await bigUpload(f, up, jb)
+          : await upload(`/api/cloud/${encodeURIComponent(f.id)}`, up, { 'Content-Type': up.type || 'image/jpeg' }, (a, b) => jb.bytes(a, b || up.size));
         store = { used: r.used, quota: r.quota, full: r.full, checked: now() };
         const cur = await db.get('files', f.id); if (cur) { applying = true; try { await db.rawPut('files', { ...cur, cloud: r.freed ? 'freed' : true }); } finally { applying = false; } }
       } catch (e) {
@@ -238,6 +242,22 @@ async function pumpUploads() {
     }
     H.onStorage?.(store);
   } catch {} finally { pumping = false; }
+}
+// a big file goes up in 7.6 MB chunks: each is retried on its own, and an interrupted upload resumes where it stopped
+async function bigUpload(f, file, jb) {
+  const id = encodeURIComponent(f.id);
+  const b = await call(`/api/cloud/${id}/begin`, { method: 'POST', body: { size: file.size, type: file.type || f.type || 'application/octet-stream' } });
+  if (b.already) return b;
+  const CH = b.chunk, n = Math.ceil(file.size / CH);
+  for (let i = 0; i < n; i++) {
+    const part = file.slice(i * CH, Math.min(file.size, (i + 1) * CH));
+    for (let tries = 0; ; tries++) {
+      try { await upload(`/api/cloud/${id}/chunk/${i}`, part, { 'Content-Type': 'application/octet-stream' }, a => jb.bytes(i * CH + a, file.size)); break; }
+      catch (e) { if (tries >= 2 || e.status === 403 || e.status === 409) throw e; await new Promise(r => setTimeout(r, 1500 * (tries + 1))); }
+    }
+  }
+  jb.set(H.t('jbFinishing'), 1);
+  return call(`/api/cloud/${id}/finish`, { method: 'POST', body: {} });
 }
 // owner
 export const cloudList = () => call('/api/cloud');
@@ -330,6 +350,7 @@ export async function fromCloud(r, keep = true) {
 }
 export function requestOriginal(r, { keep = false } = {}) {
   if (relayed.has(r.id)) return Promise.resolve(relayed.get(r.id));
+  if (!r.cloud && !r.image && (r.size || 0) > RELAY_MAX) return Promise.reject(new ApiError(425, 'uploading', H.t?.('origUploading')));
   if (r.cloud) return fromCloud(r, true).catch(e => { if (e.code === 'offline') throw e; return relayRequest(r, { keep }); });
   return relayRequest(r, { keep });
 }
@@ -359,7 +380,7 @@ async function pollWaiting() {
       w.resolve(file);
       if (!w.keep) H.toast?.(H.t?.('origArrived', { x: name }) || 'Received', 'check');
       H.onOriginal?.(w.fileId);
-    } else if (['failed', 'expired', 'done'].includes(s.status)) { waiting.delete(id); w.reject(new ApiError(410, s.status, s.error || s.status)); }
+    } else if (['failed', 'expired', 'done'].includes(s.status)) { waiting.delete(id); w.reject(new ApiError(410, s.error === 'uploading' ? 'uploading' : s.error === 'too_big' ? 'too_big' : s.status, s.error || s.status)); }
   }
 }
 let inbox = [];
@@ -381,6 +402,7 @@ export async function serveInbox(interactive) {
   for (const q of requests) {
     const f = await db.get('files', q.file_id);
     if (!f) { await call(`/api/originals/${q.id}/fail`, { method: 'POST', body: { error: 'not_on_this_device' } }).catch(() => {}); continue; }
+    if ((f.size || 0) > RELAY_MAX) { await call(`/api/originals/${q.id}/fail`, { method: 'POST', body: { error: 'uploading' } }).catch(() => {}); continue; }   // it goes via the cloud
     const file = f.blob || await H.original?.(f, interactive);
     if (!file) { left.push({ ...q, name: f.name }); continue; }
     const jb = Jobs.start(H.t('jbSend', { x: file.name || f.name || 'file' }), { text: H.t('jbWait') });
