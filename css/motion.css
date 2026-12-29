@@ -87,7 +87,7 @@
 .lang-swap{animation:fadeUp .35s ease both}
 
 @media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important}
+  *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}   /* a looping animation squeezed to 0.01 ms lands on a random frame every repaint: run it once and stop */
   ::view-transition-new(root){animation:none;clip-path:none}
   .ripple{display:none}
 }

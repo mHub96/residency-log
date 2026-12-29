@@ -431,6 +431,12 @@ body.gated > :not(.gate):not(script):not(#toast):not(.dlg){display:none!importan
 .wkSteps .past i{background:var(--accent)}.wkSteps .on{color:var(--ink);font-weight:700}.wkSteps .on i{background:var(--accent);animation:wkPulse 1.2s infinite}
 @keyframes wkPulse{50%{opacity:.4}}
 .wkBtns{display:flex;flex-direction:column;gap:6px;margin-top:16px}.wkBtns:empty{display:none}.wkBtns .btn{width:100%;margin:0}
-@media (prefers-reduced-motion: reduce){.wkRing i,.jobsBtn.idle svg{animation-duration:2.5s}}
+/* phones set to reduce motion (accessibility, battery saver): still show that work is going on, calmly — a slow ring and a softly breathing bar, never a racing one */
+@media (prefers-reduced-motion: reduce){
+  .wkRing i,.jobsBtn.idle svg{animation-duration:2.4s!important;animation-iteration-count:infinite!important}
+  .jobsPop .job:not(.known) .bar i,.workWrap:not(.known) .wkBar i{width:100%!important;transform:none!important;animation:jbBreath 2s ease-in-out infinite!important}
+  .wkSteps .on i{animation-duration:2s!important;animation-iteration-count:infinite!important}
+}
+@keyframes jbBreath{0%,100%{opacity:.25}50%{opacity:.85}}
 body.fb-on .jobsBtn{display:none!important}
 .btn.ghost{background:transparent;border-color:transparent;color:var(--mute)}
