@@ -6,7 +6,7 @@ import { buildPDF } from './pdf.js';
 import { Jobs, fmtBytes } from './jobs.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.12.1';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.12.2';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -663,8 +663,8 @@ const applyT = () => {
 };
 // zoom far enough to see every pixel of the original (at least 8×, up to 2× the photo's own pixels)
 const maxZoom = () => Math.max(8, (vImg().naturalWidth || 1) / (V.iw || 1) * 2);
-function fit() {
-  const st = stage(), W = st.clientWidth, H = st.clientHeight, im = vImg(), nw = im.naturalWidth || 1, nh = im.naturalHeight || 1, f = Math.min(W / nw, H / nh, nw < 400 && nh < 400 ? 2.5 : 1);
+function fit(w, h) {   // w, h: the size of a picture about to be shown (decoded already), so its box is right on the first frame
+  const st = stage(), W = st.clientWidth, H = st.clientHeight, im = vImg(), nw = w || im.naturalWidth || 1, nh = h || im.naturalHeight || 1, f = Math.min(W / nw, H / nh, nw < 400 && nh < 400 ? 2.5 : 1);
   V.iw = nw * f; V.ih = nh * f; V.ox = (W - V.iw) / 2; V.oy = (H - V.ih) / 2;
   Object.assign(im.style, { width: V.iw + 'px', height: V.ih + 'px', left: V.ox + 'px', top: V.oy + 'px' }); V.s = 1; V.x = 0; V.y = 0; applyT();
 }
@@ -688,15 +688,25 @@ async function showImage(rect) {
   $('#vName').textContent = `${r.name}  ·  ${V.i + 1}/${V.list.length}`;
   $('#vPrev').classList.toggle('hide', V.list.length < 2); $('#vNext').classList.toggle('hide', V.list.length < 2);
   if (V.url) { URL.revokeObjectURL(V.url); V.url = null; }
-  const im = vImg(); im.onload = () => { fit(); flyFrom(rect); }; im.src = thumbURL(r);
+  // the picture stays invisible until it is placed: no frame of the previous one, or of an unplaced one, ever shows
+  const im = vImg(); im.style.visibility = 'hidden'; im.onerror = null;
+  im.onload = () => { im.onload = null; fit(); flyFrom(rect); im.style.visibility = ''; }; im.src = thumbURL(r);
   const foot = $('#vFoot'); foot.textContent = t('loadingOrig');
   const f = await original(r, true); if (V.list[V.i] !== r) return;
   V.file = f || null; $('#vShare').classList.toggle('hide', !f);
   if (f) {
-    V.url = URL.createObjectURL(f); const keep = V.s;
-    im.onload = () => { fit(); if (keep > 1) zoomAt(keep, stage().clientWidth / 2, stage().clientHeight / 2); };
-    im.onerror = () => { foot.textContent = t('cantShow'); im.onerror = null; im.src = thumbURL(r); };
-    setTimeout(() => { if (V.list[V.i] === r) im.src = V.url; }, rect ? 360 : 0);
+    V.url = URL.createObjectURL(f); const url = V.url;
+    // the full picture is decoded off screen first, then swapped in with its own size in one frame — no flash of a
+    // stretched or half-loaded picture over the preview
+    const pre = new Image(); pre.src = url;
+    const ready = pre.decode().then(() => true, () => false), wait = new Promise(res => setTimeout(res, rect ? 360 : 0));
+    Promise.all([ready, wait]).then(([ok]) => {
+      if (V.list[V.i] !== r || V.url !== url) return;
+      if (!ok) { foot.textContent = t('cantShow'); return; }
+      const keep = V.s, z = V.s !== 1 || V.x || V.y;
+      im.onload = null; im.src = url; im.style.visibility = '';
+      if (!z) fit(pre.naturalWidth, pre.naturalHeight); else { fit(pre.naturalWidth, pre.naturalHeight); if (keep > 1) zoomAt(keep, stage().clientWidth / 2, stage().clientHeight / 2); }
+    });
     foot.textContent = Sync.relayedFile(r.id) === f ? t(r.cloud === true ? 'origCloud' : 'origRelayed', { x: kb(f.size) }) : t(r.cloud === true && Sync.isRemote({ ...r, blob: null }) ? 'origCloud' : 'origInfo', { x: kb(f.size || r.size) });
   } else if (Sync.isRemote(r)) {
     foot.innerHTML = `${esc(t('previewOnly'))} <button id="vAsk">${esc(t('askPhone'))}</button>`;
