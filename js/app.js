@@ -6,7 +6,7 @@ import { buildPDF } from './pdf.js';
 import { Jobs, fmtBytes } from './jobs.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.12.0';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.12.1';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -296,26 +296,32 @@ function placeTabInd() {
 }
 addEventListener('resize', () => { placeTabInd(); placeChipInd(false); });
 addEventListener('rl-jobs-hidden', () => toast(t('jbHidden'), 'info'));
-{ // iPhone Safari (iOS 26) sometimes keeps drawing bottom-pinned bars (tab bar, progress icon, sheets, toasts) as if the keyboard
-  // or one of its own panels were still open — lifted to mid-screen. A 0-height probe pinned to the bottom shows where Safari
-  // really puts them; if that is above the visible bottom while no field is being typed in, everything pinned is moved back down.
-  const probe = document.createElement('div'); probe.setAttribute('aria-hidden', 'true');
+{ // iPhone Safari (iOS 26) sometimes loses track of bottom-pinned bars (tab bar, progress icon, sheets) after the keyboard or one
+  // of its own panels closes: it draws them lifted, and they then scroll with the page. A 0-height probe pinned to the bottom
+  // shows when that happens (twice in a row, so Safari's own toolbar animation never counts); the pinned layers are then
+  // re-pinned — taken out of fixed positioning for one layout and put back — which makes Safari place them afresh. Nothing is moved by hand.
+  const probe = document.createElement('div'); probe.id = 'iosProbe'; probe.setAttribute('aria-hidden', 'true');
   probe.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:0;pointer-events:none;visibility:hidden';
-  probe.id = 'iosProbe'; document.documentElement.append(probe);   // outside <body>, so no page rule can hide it
+  document.documentElement.append(probe);   // outside <body>, so no page rule can hide it
   const typing = () => { const a = document.activeElement; return !!a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable); };
-  let lift = 0, tm;
-  const check = () => {
-    const vv = window.visualViewport, bottom = vv ? vv.offsetTop + vv.height : innerHeight;
-    const pr = probe.getBoundingClientRect(); if (!probe.isConnected || getComputedStyle(probe).display === 'none') return;
-    const gap = typing() ? 0 : Math.round(bottom - pr.top);
-    const want = gap > 40 ? gap : 0;   // small differences are Safari's own toolbar animation: leave them
-    if (want !== lift) { lift = want; document.documentElement.style.setProperty('--ios-lift', lift + 'px'); document.documentElement.classList.toggle('ios-lifted', lift > 0); }
+  const off = () => { const vv = window.visualViewport, bottom = vv ? vv.offsetTop + vv.height : innerHeight; return Math.abs(bottom - probe.getBoundingClientRect().top) > 40; };
+  let bad = 0, tm;
+  const repin = () => {
+    const els = [probe, ...document.querySelectorAll('.tabbar,#jobsBtn,#jobsPop,.sheet,.toast,.updbar,.scrim')];
+    els.forEach(e => { e.style.position = 'absolute'; }); void document.body.offsetHeight;
+    els.forEach(e => { e.style.position = ''; }); probe.style.position = 'fixed'; void document.body.offsetHeight;
   };
-  const soon = () => { clearTimeout(tm); tm = setTimeout(() => { if (!typing()) { const y = scrollY; scrollTo(scrollX, y + 1); scrollTo(scrollX, y); } check(); }, 150); };
+  const check = () => {
+    if (document.hidden || typing() || !off()) { bad = 0; return; }
+    if (++bad < 2) return;
+    bad = 0; repin();
+    if (off()) { const y = scrollY; scrollTo(scrollX, y + 1); scrollTo(scrollX, y); }
+  };
+  const soon = () => { clearTimeout(tm); tm = setTimeout(check, 300); };
   ['focusout', 'pageshow', 'focus', 'scroll', 'orientationchange'].forEach(e => addEventListener(e, soon, { passive: true }));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(); });
-  window.visualViewport?.addEventListener('resize', soon); window.visualViewport?.addEventListener('scroll', soon);
-  setInterval(() => { if (!document.hidden) check(); }, 1500);
+  document.addEventListener('visibilitychange', soon);
+  window.visualViewport?.addEventListener('resize', soon);
+  setInterval(check, 1000);
 }
 
 /* ================= routing ================= */

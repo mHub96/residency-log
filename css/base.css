@@ -441,8 +441,6 @@ body.gated > :not(.gate):not(script):not(#toast):not(.dlg){display:none!importan
 @keyframes jbBreath{0%,100%{opacity:.25}50%{opacity:.85}}
 body.fb-on .jobsBtn{display:none!important}
 .btn.ghost{background:transparent;border-color:transparent;color:var(--mute)}
-/* iPhone Safari bug guard (see app.js): pinned-to-bottom layers are moved back down when Safari leaves them lifted */
-.ios-lifted .tabbar,.ios-lifted .jobsBtn,.ios-lifted .jobsPop,.ios-lifted .sheet,.ios-lifted .toast,.ios-lifted .updbar{translate:0 var(--ios-lift,0px)}
 /* the progress list's header with its "Hide" chip */
 .jobsPop .jh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.jobsPop .jh h4{margin:0}
 /* progress on a file itself: ring, percentage and ↑/↓ over the pale tile (as in NeuroCore) */

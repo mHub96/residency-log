@@ -27,6 +27,13 @@ function ensure() {
   btn.onclick = e => { e.stopPropagation(); pop.classList.toggle('open'); paint(); };
   pop = document.createElement('div'); pop.id = 'jobsPop'; pop.className = 'jobsPop'; pop.setAttribute('role', 'status');
   document.body.append(btn, pop);
+  // tapping a file that is moving or waiting opens the progress list — and brings the round icon back if it was hidden
+  document.addEventListener('click', e => {
+    const el = e.target.closest?.('.fmoving'); if (!el) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!btnOn) setButton(true);
+    pop.classList.add('open'); pop.dataset.sig = ''; paint();
+  }, true);
   document.addEventListener('pointerdown', e => { if (pop.classList.contains('open') && !pop.contains(e.target) && !btn.contains(e.target)) pop.classList.remove('open'); }, true);
 }
 function paint() {
