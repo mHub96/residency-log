@@ -5,7 +5,7 @@
 // • Remembered phones: each sign-in stores a private key for that account on this phone (kept after signing out), which lets
 //   "Forgot password" reset the password right here. The owner is notified.
 // • Shared activities: tagging people adds the activity to their logs. Any member can edit it; deleting it removes it from
-//   your log only (and your tag). Images get a compressed, high-resolution cloud copy (2 GB shared) so teammates can open
+//   your log only (and your tag). Every attachment gets a cloud copy (2 GB shared; images compressed, high resolution) so teammates can open
 //   them while the uploader's phone is off; teammates' phones download and keep their own copy. When the cloud is full,
 //   images stay on the phone they were added from (relayed on request, as for other files) and upload — oldest first —
 //   as soon as space frees up.
@@ -22,7 +22,7 @@ let sess = null;               // {token, device, user}
 let outbox = { acts: {}, files: {}, kv: {}, thumbs: {} };
 let applying = false, timer = null, running = null, lastOk = 0, lastErr = '';
 let people = [];               // [{id, name}] approved members, for names and tagging
-const fetched = new Set();     // teammates' attachments already asked for this session
+const fetched = new Map();     // teammates' attachments already asked for this session: id → 'relay' | 'cloud'
 const waiting = new Map();     // requestId → {fileId, name, resolve, reject, keep}
 const listeners = new Set();
 
@@ -196,9 +196,15 @@ async function pushThumbs() {
 // Teammates' attachments: fetch each from the phone that holds it, and keep a copy on this phone
 async function fetchShared() {
   for (const f of await db.all('files')) {
-    if (f.blob || !f.owner || f.owner === me() || fetched.has(f.id)) continue;
-    fetched.add(f.id);
-    if (f.cloud) { fromCloud(f, true).catch(() => fetched.delete(f.id)); continue; }
+    if (f.blob || !f.owner || f.owner === me()) continue;
+    const how = fetched.get(f.id);
+    if (how === 'cloud' || (how === 'relay' && !f.cloud)) continue;
+    if (f.cloud === true) {   // in the cloud now (even if we were already waiting for the owner's phone): download it straight away
+      fetched.set(f.id, 'cloud');
+      fromCloud(f, true).then(file => { for (const [id, w] of [...waiting]) if (w.fileId === f.id) { waiting.delete(id); w.resolve(file); } }).catch(() => fetched.delete(f.id));
+      continue;
+    }
+    fetched.set(f.id, 'relay');
     if (!f.image && (f.size || 0) > RELAY_MAX) { fetched.delete(f.id); continue; }   // too big for the relay: wait for its cloud copy
     requestOriginal(f, { keep: true }).catch(() => fetched.delete(f.id));
   }
@@ -206,7 +212,7 @@ async function fetchShared() {
 
 /* ---------------- cloud copies of my images — and of files too big for the phone-to-phone relay ---------------- */
 export const RELAY_MAX = 23 * 1024 * 1024;   // the relay takes up to 24 MB; anything bigger (PDFs, slides…) goes to cloud storage instead
-const needsCloud = f => f.image || (f.size || 0) > RELAY_MAX;
+const needsCloud = () => true;   // every attachment (photos, PDFs, slides…) goes to the cloud, so tagged teammates get it even when the owner's phone is off
 // Oldest first, so images that waited while the cloud was full go up before new ones.
 let store = { used: 0, quota: 0, full: false, checked: 0 }, pumping = false;
 export const storageInfo = () => store;
@@ -229,8 +235,8 @@ async function pumpUploads() {
       try {
       const up = f.image ? (await H.compress?.(src) || src) : src;
       try {
-        const r = up.size > RELAY_MAX || !f.image ? await bigUpload(f, up, jb)
-          : await upload(`/api/cloud/${encodeURIComponent(f.id)}`, up, { 'Content-Type': up.type || 'image/jpeg' }, (a, b) => jb.bytes(a, b || up.size));
+        const r = up.size > RELAY_MAX ? await bigUpload(f, up, jb)
+          : await upload(`/api/cloud/${encodeURIComponent(f.id)}`, up, { 'Content-Type': up.type || f.type || (f.image ? 'image/jpeg' : 'application/octet-stream') }, (a, b) => jb.bytes(a, b || up.size));
         store = { used: r.used, quota: r.quota, full: r.full, checked: now() };
         const cur = await db.get('files', f.id); if (cur) { applying = true; try { await db.rawPut('files', { ...cur, cloud: r.freed ? 'freed' : true }); } finally { applying = false; } }
       } catch (e) {
@@ -348,8 +354,19 @@ export async function fromCloud(r, keep = true) {
   H.onOriginal?.(r.id);
   return file;
 }
-export function requestOriginal(r, { keep = false } = {}) {
+const asking = new Map();   // file id → the one request already on its way (never two for the same file)
+export function requestOriginal(r, opts = {}) {
   if (relayed.has(r.id)) return Promise.resolve(relayed.get(r.id));
+  if (asking.has(r.id)) return asking.get(r.id);
+  const p = (async () => {
+    const rec = await db.get('files', r.id).catch(() => null);   // already on this phone: nothing to wait for
+    if (rec?.blob) { const f = rec.blob instanceof File ? rec.blob : new File([rec.blob], rec.name || r.name || 'file', { type: rec.type || rec.blob.type }); relayed.set(r.id, f); return f; }
+    return requestOriginal1({ ...r, cloud: rec?.cloud ?? r.cloud }, opts);
+  })();
+  asking.set(r.id, p); p.then(() => asking.delete(r.id), () => asking.delete(r.id));
+  return p;
+}
+function requestOriginal1(r, { keep = false } = {}) {
   if (!r.cloud && !r.image && (r.size || 0) > RELAY_MAX) return Promise.reject(new ApiError(425, 'uploading', H.t?.('origUploading')));
   if (r.cloud) return fromCloud(r, true).catch(e => { if (e.code === 'offline') throw e; return relayRequest(r, { keep }); });
   return relayRequest(r, { keep });
@@ -369,6 +386,8 @@ let pollT = null;
 function pollSoon(ms) { clearTimeout(pollT); pollT = setTimeout(async () => { await pollWaiting().catch(() => {}); if (waiting.size) pollSoon(document.hidden ? 20000 : 5000); }, ms); }
 async function pollWaiting() {
   for (const [id, w] of [...waiting]) {
+    const have = relayed.get(w.fileId) || (await db.get('files', w.fileId).catch(() => null))?.blob;   // it reached this phone another way (cloud, an earlier copy)
+    if (have) { waiting.delete(id); w.resolve(have instanceof File ? have : new File([have], w.name || 'file', { type: have.type })); continue; }
     const s = await call('/api/originals/' + id);
     if (s.status === 'ready') {
       const r = await call(`/api/originals/${id}/data`, { raw: 'response' });
