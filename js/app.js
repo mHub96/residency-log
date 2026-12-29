@@ -6,7 +6,7 @@ import { buildPDF } from './pdf.js';
 import { Jobs, fmtBytes } from './jobs.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.11.4';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.11.5';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -185,7 +185,7 @@ async function original(r, interactive = true) {
   }
   if (r.blob) return r.blob instanceof File ? r.blob : new File([r.blob], r.name || 'file', { type: r.type || r.blob.type });
   const got = Sync.relayedFile(r.id); if (got) return got;
-  if (r.cloud === true && Sync.isRemote(r)) { try { return await Sync.fromCloud(r); } catch {} }   // a teammate's image: its cloud copy
+  if (Sync.isRemote(r) && r.cloud !== 'freed') { try { return await Sync.fromCloud(r); } catch {} }   // a teammate's file: its cloud copy, when the server has one (asked quietly)
   if (r.handle) {
     try {
       let p = await r.handle.queryPermission?.({ mode: 'read' });

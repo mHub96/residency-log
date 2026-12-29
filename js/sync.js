@@ -342,10 +342,12 @@ export const thumbOf = (_userId, fileId) => fetchThumb(fileId);
 const relayed = new Map();
 export const relayedFile = id => relayed.get(id) || null;
 export const isRemote = r => !!sess && !!r && !r.blob && ((r.origin && r.origin !== device()) || (r.owner && r.owner !== me()));
-export async function fromCloud(r, keep = true) {
-  const jb = Jobs.start(H.t('jbDown', { x: r.name || 'photo' }), { text: H.t('jbWait') });
-  let res, blob;
-  try { res = await call(`/api/cloud/${encodeURIComponent(r.id)}`, { raw: 'response' }); blob = await download(res, (a, b) => jb.bytes(a, b)); } finally { jb.done(); }
+export async function fromCloud(r, keep = true, jb0 = null) {
+  const res = await call(`/api/cloud/${encodeURIComponent(r.id)}`, { raw: 'response' });   // not in the cloud → throws (404), quietly
+  const jb = jb0 || Jobs.start(H.t('jbDown', { x: r.name || 'photo' }), { text: H.t('jbWait') });
+  if (jb0) jb.title(H.t('jbDown', { x: r.name || 'file' }));
+  let blob;
+  try { blob = await download(res, (a, b) => jb.bytes(a, b)); } finally { if (!jb0) jb.done(); }
   const type = blob.type || res.headers.get('Content-Type') || 'image/jpeg';
   const name = /jpe?g$/i.test(type) && !/\.jpe?g$/i.test(r.name || '') ? (r.name || 'image').replace(/\.[^.]+$/, '') + '.jpg' : (r.name || 'image.jpg');
   const file = new File([blob], name, { type }); relayed.set(r.id, file);
@@ -367,9 +369,10 @@ export function requestOriginal(r, opts = {}) {
   asking.set(r.id, p); p.then(() => asking.delete(r.id), () => asking.delete(r.id));
   return p;
 }
-function requestOriginal1(r, { keep = false } = {}) {
-  if (!r.cloud && !r.image && (r.size || 0) > RELAY_MAX) return Promise.reject(new ApiError(425, 'uploading', H.t?.('origUploading')));
-  if (r.cloud) return fromCloud(r, true).catch(e => { if (e.code === 'offline') throw e; return relayRequest(r, { keep }); });
+// the server first, always: if the file is in the cloud it comes from there and its owner is never asked
+async function requestOriginal1(r, { keep = false } = {}) {
+  try { return await fromCloud(r, true); } catch (e) { if (e.code === 'offline') throw e; }
+  if (!r.image && (r.size || 0) > RELAY_MAX) throw new ApiError(425, 'uploading', H.t?.('origUploading'));
   return relayRequest(r, { keep });
 }
 function relayRequest(r, { keep = false } = {}) {
@@ -389,6 +392,10 @@ async function pollWaiting() {
   for (const [id, w] of [...waiting]) {
     const have = relayed.get(w.fileId) || (await db.get('files', w.fileId).catch(() => null))?.blob;   // it reached this phone another way (cloud, an earlier copy)
     if (have) { waiting.delete(id); w.resolve(have instanceof File ? have : new File([have], w.name || 'file', { type: have.type })); continue; }
+    if (now() - (w.probed || 0) > 15000) {   // its owner may have put it in the cloud meanwhile: take it from there and stop waiting
+      w.probed = now();
+      try { const file = await fromCloud({ id: w.fileId, name: w.name }, true, w.jb); waiting.delete(id); w.resolve(file); continue; } catch {}
+    }
     const s = await call('/api/originals/' + id);
     if (s.status === 'ready') {
       const r = await call(`/api/originals/${id}/data`, { raw: 'response' });
