@@ -390,7 +390,8 @@ body.gated > :not(.gate):not(script):not(#toast):not(.dlg){display:none!importan
 .jobsBtn.on{display:flex;animation:jbIn .25s cubic-bezier(.3,1.4,.5,1)}
 @keyframes jbIn{from{transform:scale(.4);opacity:0}}
 .jobsBtn svg{position:absolute;inset:4px;width:46px;height:46px;transform:rotate(-90deg)}
-.jobsBtn.idle svg{animation:spinR 1s linear infinite}
+.jobsBtn.idle svg{animation:jbSpin 1.1s linear infinite}
+@keyframes jbSpin{from{transform:rotate(-90deg)}to{transform:rotate(270deg)}}   /* starts and ends at the ring's own -90° angle: a seamless loop */
 .jobsBtn circle{fill:none;stroke-width:3.2}
 .jobsBtn .tr{stroke:rgba(255,255,255,.18)}
 .jobsBtn .pg{stroke:#3ee0c8;stroke-linecap:round;stroke-dasharray:3 100;transition:stroke-dasharray .35s ease}
@@ -440,3 +441,5 @@ body.gated > :not(.gate):not(script):not(#toast):not(.dlg){display:none!importan
 @keyframes jbBreath{0%,100%{opacity:.25}50%{opacity:.85}}
 body.fb-on .jobsBtn{display:none!important}
 .btn.ghost{background:transparent;border-color:transparent;color:var(--mute)}
+/* iPhone Safari bug guard (see app.js): pinned-to-bottom layers are moved back down when Safari leaves them lifted */
+.ios-lifted .tabbar,.ios-lifted .jobsBtn,.ios-lifted .jobsPop,.ios-lifted .sheet,.ios-lifted .toast,.ios-lifted .updbar{translate:0 var(--ios-lift,0px)}

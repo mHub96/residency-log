@@ -6,7 +6,7 @@ import { buildPDF } from './pdf.js';
 import { Jobs, fmtBytes } from './jobs.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.11.5';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.11.6';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -295,11 +295,26 @@ function placeTabInd() {
   const w = Math.min(64, on.offsetWidth - 8); ind.style.setProperty('--tw', w + 'px'); ind.style.left = '0'; ind.style.transform = `translateX(${on.offsetLeft + (on.offsetWidth - w) / 2}px)`;
 }
 addEventListener('resize', () => { placeTabInd(); placeChipInd(false); });
-{ // iPhone Safari sometimes leaves fixed bars (bottom tabs, sheets) lifted by the keyboard's height after it closes: make it place them again
-  let tm; const fix = () => { clearTimeout(tm); tm = setTimeout(() => { const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; const y = scrollY; scrollTo(scrollX, y + 1); scrollTo(scrollX, y); }, 120); };
-  addEventListener('focusout', fix); addEventListener('pageshow', fix); addEventListener('focus', fix);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) fix(); });
-  window.visualViewport?.addEventListener('resize', fix);
+{ // iPhone Safari (iOS 26) sometimes keeps drawing bottom-pinned bars (tab bar, progress icon, sheets, toasts) as if the keyboard
+  // or one of its own panels were still open — lifted to mid-screen. A 0-height probe pinned to the bottom shows where Safari
+  // really puts them; if that is above the visible bottom while no field is being typed in, everything pinned is moved back down.
+  const probe = document.createElement('div'); probe.setAttribute('aria-hidden', 'true');
+  probe.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:0;pointer-events:none;visibility:hidden';
+  probe.id = 'iosProbe'; document.documentElement.append(probe);   // outside <body>, so no page rule can hide it
+  const typing = () => { const a = document.activeElement; return !!a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable); };
+  let lift = 0, tm;
+  const check = () => {
+    const vv = window.visualViewport, bottom = vv ? vv.offsetTop + vv.height : innerHeight;
+    const pr = probe.getBoundingClientRect(); if (!probe.isConnected || getComputedStyle(probe).display === 'none') return;
+    const gap = typing() ? 0 : Math.round(bottom - pr.top);
+    const want = gap > 40 ? gap : 0;   // small differences are Safari's own toolbar animation: leave them
+    if (want !== lift) { lift = want; document.documentElement.style.setProperty('--ios-lift', lift + 'px'); document.documentElement.classList.toggle('ios-lifted', lift > 0); }
+  };
+  const soon = () => { clearTimeout(tm); tm = setTimeout(() => { if (!typing()) { const y = scrollY; scrollTo(scrollX, y + 1); scrollTo(scrollX, y); } check(); }, 150); };
+  ['focusout', 'pageshow', 'focus', 'scroll', 'orientationchange'].forEach(e => addEventListener(e, soon, { passive: true }));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(); });
+  window.visualViewport?.addEventListener('resize', soon); window.visualViewport?.addEventListener('scroll', soon);
+  setInterval(() => { if (!document.hidden) check(); }, 1500);
 }
 
 /* ================= routing ================= */
