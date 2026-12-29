@@ -355,6 +355,7 @@ export async function fromCloud(r, keep = true) {
   return file;
 }
 const asking = new Map();   // file id → the one request already on its way (never two for the same file)
+export const isAsking = id => asking.has(id) || [...waiting.values()].some(w => w.fileId === id);
 export function requestOriginal(r, opts = {}) {
   if (relayed.has(r.id)) return Promise.resolve(relayed.get(r.id));
   if (asking.has(r.id)) return asking.get(r.id);

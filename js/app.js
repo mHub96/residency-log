@@ -6,7 +6,7 @@ import { buildPDF } from './pdf.js';
 import { Jobs, fmtBytes } from './jobs.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.11.2';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.11.3';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -179,6 +179,10 @@ async function fileRecord({ file, handle }) {
 }
 async function original(r, interactive = true) {
   if (session.has(r.id)) return session.get(r.id);
+  if (!r.blob) {   // the copy on screen can be older than the phone's storage (a teammate's file downloaded in the background): look again
+    const fresh = await db.get('files', r.id).catch(() => null);
+    if (fresh) { r = fresh; const cur = S.files.get(r.id); if (cur && fresh.blob) S.files.set(r.id, { ...cur, blob: fresh.blob, cloud: fresh.cloud }); }
+  }
   if (r.blob) return r.blob instanceof File ? r.blob : new File([r.blob], r.name || 'file', { type: r.type || r.blob.type });
   const got = Sync.relayedFile(r.id); if (got) return got;
   if (r.cloud === true && Sync.isRemote(r)) { try { return await Sync.fromCloud(r); } catch {} }   // a teammate's image: its cloud copy
@@ -561,7 +565,13 @@ function showDetail(id) {
 }
 async function openDoc(r) {
   let f = await original(r);
-  if (!f && Sync.isRemote(r)) { if (await ask(t('askPhoneT'), t('askPhoneB', { x: r.name }), t('askPhone'))) askPhone(r); return; }
+  if (!f && Sync.isRemote(r) && !Sync.isAsking(r.id)) {   // its owner may have put it in the cloud since the last sync: check before asking
+    await Promise.race([Sync.syncNow().catch(() => {}), sleep(4000)]); f = await original(r);
+  }
+  if (!f && Sync.isRemote(r)) {
+    if (Sync.isAsking(r.id)) { askPhone(r); return; }   // already on its way: no question, it opens when it arrives
+    if (await ask(t('askPhoneT'), t('askPhoneB', { x: r.name }), t('askPhone'))) askPhone(r); return;
+  }
   if (!f && await ask(t('locateT'), t('locateB', { x: r.name }), t('locate'))) f = await relocate(r);
   if (!f) return;
   const u = URL.createObjectURL(f), w = window.open(u, '_blank');
