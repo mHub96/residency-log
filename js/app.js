@@ -6,7 +6,7 @@ import { buildPDF } from './pdf.js';
 import { Jobs, fmtBytes } from './jobs.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.11.3';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.11.4';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -295,6 +295,12 @@ function placeTabInd() {
   const w = Math.min(64, on.offsetWidth - 8); ind.style.setProperty('--tw', w + 'px'); ind.style.left = '0'; ind.style.transform = `translateX(${on.offsetLeft + (on.offsetWidth - w) / 2}px)`;
 }
 addEventListener('resize', () => { placeTabInd(); placeChipInd(false); });
+{ // iPhone Safari sometimes leaves fixed bars (bottom tabs, sheets) lifted by the keyboard's height after it closes: make it place them again
+  let tm; const fix = () => { clearTimeout(tm); tm = setTimeout(() => { const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; const y = scrollY; scrollTo(scrollX, y + 1); scrollTo(scrollX, y); }, 120); };
+  addEventListener('focusout', fix); addEventListener('pageshow', fix); addEventListener('focus', fix);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) fix(); });
+  window.visualViewport?.addEventListener('resize', fix);
+}
 
 /* ================= routing ================= */
 function go(v, push = true) {
@@ -574,9 +580,15 @@ async function openDoc(r) {
   }
   if (!f && await ask(t('locateT'), t('locateB', { x: r.name }), t('locate'))) f = await relocate(r);
   if (!f) return;
-  const u = URL.createObjectURL(f), w = window.open(u, '_blank');
-  if (!w) { const a = document.createElement('a'); a.href = u; a.download = r.name; a.click(); }
-  setTimeout(() => URL.revokeObjectURL(u), 60000);
+  openBlob(f, r.name);
+}
+// Opens a file in a new tab. If it arrived after a wait (cloud, another phone), Safari no longer counts the tap and blocks the
+// tab — then one short "Open" tap does it, instead of a download sheet that can leave iPhone's bottom bar out of place.
+async function openBlob(f, name) {
+  const u = URL.createObjectURL(f); setTimeout(() => URL.revokeObjectURL(u), 120000);
+  if (window.open(u, '_blank')) return;
+  if (await ask(t('fileReadyT'), name || f.name || '', t('fileOpen')) && window.open(u, '_blank')) return;
+  const a = document.createElement('a'); a.href = u; a.download = name || f.name || 'file'; a.click();
 }
 
 /* ================= signature pad ================= */
@@ -675,7 +687,7 @@ async function showImage(rect) {
 // ask the phone that holds an original to send it (arrives when that phone is online with the app open)
 function askPhone(r, then) {
   toast(t('askPhoneSent'), 'cloud');
-  Sync.requestOriginal(r).then(f => { if (then) then(f); else if (!isImg(f.type, f.name)) { const u = URL.createObjectURL(f); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 60000); } })
+  Sync.requestOriginal(r).then(f => { if (then) then(f); else if (!isImg(f.type, f.name)) openBlob(f, r.name); })
     .catch(e => toast(e.code === 'uploading' ? t('origUploading') : e.code === 'too_big' ? t('origTooBig') : e.code === 'not_found' ? t('origMissing') : t('origFailed'), 'info'));
 }
 // share or save the original file exactly as it is — full resolution, nothing re-encoded
