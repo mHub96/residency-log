@@ -6,7 +6,7 @@ import { buildPDF } from './pdf.js';
 import { Jobs, fmtBytes } from './jobs.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.11.6';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.12.0';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -295,6 +295,7 @@ function placeTabInd() {
   const w = Math.min(64, on.offsetWidth - 8); ind.style.setProperty('--tw', w + 'px'); ind.style.left = '0'; ind.style.transform = `translateX(${on.offsetLeft + (on.offsetWidth - w) / 2}px)`;
 }
 addEventListener('resize', () => { placeTabInd(); placeChipInd(false); });
+addEventListener('rl-jobs-hidden', () => toast(t('jbHidden'), 'info'));
 { // iPhone Safari (iOS 26) sometimes keeps drawing bottom-pinned bars (tab bar, progress icon, sheets, toasts) as if the keyboard
   // or one of its own panels were still open — lifted to mid-screen. A 0-height probe pinned to the bottom shows where Safari
   // really puts them; if that is above the visible bottom while no field is being typed in, everything pinned is moved back down.
@@ -397,7 +398,7 @@ function placeChipInd(anim) {
 }
 function entryHTML(a) {
   const d = parseD(a.date);
-  const th = a.files.slice(0, 5).map(id => { const r = S.files.get(id); if (!r) return ''; return r.thumb ? `<img src="${thumbURL(r)}" alt="" loading="lazy">` : `<span class="doc">${esc(ext(r.name))}</span>`; }).join('');
+  const th = a.files.slice(0, 5).map(id => { const r = S.files.get(id); if (!r) return ''; return `<span class="th" data-fid="${esc(r.id)}">${r.thumb ? `<img src="${thumbURL(r)}" alt="" loading="lazy">` : `<span class="doc">${esc(ext(r.name))}</span>`}</span>`; }).join('');
   return `<button class="entry" data-id="${esc(a.id)}" style="${kc(a.kind)}"><div class="date"><b>${pad(d.getDate())}</b><span>${esc(monShort(d))}</span></div><div class="eb">
     <div class="k"><i class="kdot"></i>${esc(kL(a.kind))}${a.signoff?.img ? `<span class="vbadge">${icon('shield')}${esc(t('verified'))}</span>` : ''}</div>
     ${a.title ? `<h3>${esc(a.title)}</h3>` : ''}${a.description ? `<p>${esc(a.description)}</p>` : (a.reflection ? `<p>${esc(a.reflection)}</p>` : '')}${th ? `<div class="thumbs">${th}</div>` : ''}</div></button>`;
@@ -549,7 +550,7 @@ function showDetail(id) {
     <dl class="kv"><dt>${t('date')}</dt><dd>${esc(fmtD(a.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</dd><dt>${t('category')}</dt><dd>${esc(kL(a.kind))}</dd><dt>${t('evidence')}</dt><dd>${recs.length === 1 ? t('item') : t('items', { n: recs.length })}</dd></dl>
     ${a.description ? `<p class="prose">${esc(a.description)}</p>` : ''}
     ${a.reflection ? `<div class="refl"><h4>${icon('bulb')}${t('reflection')}</h4><p>${esc(a.reflection)}</p></div>` : ''}
-    ${recs.length ? `<div class="gallery stagger">${recs.map((r, i) => `<button data-i="${i}" style="--i:${i}" aria-label="${esc(r.name)}">${r.thumb ? `<img src="${thumbURL(r)}" alt="">` : `<div class="doc">${icon('file')}${esc(r.name)}</div>`}<small>${esc(slotLabelOf(a, r.id))}</small></button>`).join('')}</div>` : ''}
+    ${recs.length ? `<div class="gallery stagger">${recs.map((r, i) => `<button data-i="${i}" data-fid="${esc(r.id)}" style="--i:${i}" aria-label="${esc(r.name)}">${r.thumb ? `<img src="${thumbURL(r)}" alt="">` : `<div class="doc">${icon('file')}${esc(r.name)}</div>`}<small>${esc(slotLabelOf(a, r.id))}</small></button>`).join('')}</div>` : ''}
     <div id="dSig">${sigHTML()}</div>
     <div class="row"><button class="btn soft" id="dEdit">${icon('edit')}${t('edit')}</button><button class="btn danger" id="dDel">${icon('trash')}${t('del')}</button></div>
     <p class="creator">${icon('user')}${esc(a.creator ? t('createdBy', { x: personName(a.creator) }) : t('createdByYou'))}${others.length || (a.creator && a.creator !== Sync.me()) ? ' · ' + esc(t('sharedWith', { n: new Set([...(a.tags || []), a.creator].filter(Boolean)).size })) : ''}</p>` });
@@ -859,6 +860,7 @@ function renderMore() {
       <div class="f"><div class="lab">${icon('palette')}${t('skin')}</div><div class="skins" id="skins">${['ledger', 'glass', 'swiss'].map(skinCard).join('')}</div></div>
       ${S.skin !== 'glass' ? `<div class="f"><div class="lab">${icon('sun')}${t('mode')}</div><div class="seg three" id="modes">${[['auto', 'auto'], ['light', 'sun'], ['dark', 'moon']].map(([m, ic]) => `<button data-m="${m}" aria-pressed="${S.mode === m}">${icon(ic)}${t('m_' + m)}</button>`).join('')}</div></div>` : ''}
       <div class="f"><div class="lab">${icon('globe')}${t('language')}</div><div class="seg" id="langs"><button data-l="en" aria-pressed="${getLang() === 'en'}">English</button><button data-l="ar" aria-pressed="${getLang() === 'ar'}">العربية</button></div></div>
+    <div class="group" style="margin-top:6px"><div class="rowbtn" style="cursor:default"><span class="ii">${icon('cloud')}</span><span class="tt"><b>${t('jbBtnRow')}</b><span>${esc(t('jbBtnRowD'))}</span></span><button class="switch" id="swJobs" role="switch" aria-checked="${Jobs.buttonOn()}" aria-label="${esc(t('jbBtnRow'))}"></button></div></div>
     </section>
     <section class="sec"><div class="sec-h"><h2>${t('funT')}</h2></div><div class="group">
       <div class="rowbtn" style="cursor:default"><span class="ii">${icon('sparkCat')}</span><span class="tt"><b>${t('cats')}</b><span>${esc(t('catsD'))}</span></span><button class="switch" id="swCats" role="switch" aria-checked="${S.cats}" aria-label="${esc(t('cats'))}"></button></div>
@@ -889,6 +891,7 @@ function renderMore() {
   $('#langs').onclick = e => { const b = e.target.closest('[data-l]'); if (b && b.dataset.l !== getLang()) setLanguage(b.dataset.l); };
   const applyCats = () => { ls.set('cats', S.cats ? '1' : '0'); ls.set('catSound', S.catSound ? '1' : '0'); ls.set('catCount', S.catCount); ls.set('catFootball', S.catFootball ? '1' : '0'); Cats.set({ on: S.cats, sound: S.catSound, count: S.catCount, football: S.catFootball }); const fb = $('#catFb'); if (fb) fb.hidden = S.catCount !== CAT_MAX; };
   $('#fbNow')?.addEventListener('click', () => { const r = Cats.playNow(); if (r === 'few') toast(t('catPlayFew'), 'info'); });
+  $('#swJobs')?.addEventListener('click', () => { const on = !Jobs.buttonOn(); Jobs.setButton(on); $('#swJobs').setAttribute('aria-checked', on); });
   $('#swFb')?.addEventListener('click', () => { S.catFootball = !S.catFootball; $('#swFb').setAttribute('aria-checked', S.catFootball); applyCats(); });
   $('#swCats').onclick = () => { S.cats = !S.cats; applyCats(); renderMore(); if (S.cats && S.catSound) Cats.sample(); };
   $('#swSound')?.addEventListener('click', () => { S.catSound = !S.catSound; applyCats(); $('#swSound').setAttribute('aria-checked', S.catSound); if (S.catSound) Cats.sample(); });
@@ -1274,7 +1277,7 @@ async function memberLog(id, name) {
   sh.body.querySelector('#mlBody').innerHTML = acts.length ? acts.map(a => `<article class="entry" style="cursor:default;display:block;margin-bottom:10px">
       <div style="display:flex;gap:10px;align-items:center"><span class="ii" style="${kc(a.kind)}">${icon(a.kind)}</span><div style="flex:1;min-width:0"><b>${esc(a.title || kS(a.kind))}</b><div class="hint">${esc(fmtD(a.date))} · ${esc(kS(a.kind))}${a.signoff?.img ? ' · ' + esc(t('signed')) : ''}</div></div></div>
       ${a.description ? `<p style="margin:8px 0 0;white-space:pre-wrap">${esc(a.description)}</p>` : ''}${a.reflection ? `<p class="hint" style="margin:6px 0 0;white-space:pre-wrap">${esc(a.reflection)}</p>` : ''}
-      ${(a.files || []).length ? `<div class="gallery" style="margin-top:10px">${a.files.map(fid => { const r = L.files.get(fid); return r ? `<button data-f="${fid}" aria-label="${esc(r.name)}">${r.image ? `<img data-th="${fid}" alt="">` : `<div class="doc">${icon('file')}${esc(r.name)}</div>`}</button>` : ''; }).join('')}</div>` : ''}</article>`).join('') : `<div class="empty">${icon('log')}<b>${esc(t('noEntriesYet'))}</b></div>`;
+      ${(a.files || []).length ? `<div class="gallery" style="margin-top:10px">${a.files.map(fid => { const r = L.files.get(fid); return r ? `<button data-f="${fid}" data-fid="${esc(fid)}" aria-label="${esc(r.name)}">${r.image ? `<img data-th="${fid}" alt="">` : `<div class="doc">${icon('file')}${esc(r.name)}</div>`}</button>` : ''; }).join('')}</div>` : ''}</article>`).join('') : `<div class="empty">${icon('log')}<b>${esc(t('noEntriesYet'))}</b></div>`;
   for (const img of sh.body.querySelectorAll('img[data-th]')) {
     const r = L.files.get(img.dataset.th); if (!r?.hasThumb) continue;
     Sync.thumbOf(id, r.id).then(b => { r.thumb = b; const u = URL.createObjectURL(b); urls.push(u); urlCache.set(r.id, u); img.src = u; }).catch(() => {});

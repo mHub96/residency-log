@@ -231,7 +231,7 @@ async function pumpUploads() {
     for (const f of list) {
       if (outbox.files[f.id]) continue;            // its metadata goes first
       const src = f.blob || await H.original?.(f, false); if (!src) continue;   // not reachable without asking (re-pick) — skip
-      const jb = Jobs.start(H.t('jbCloudUp', { x: f.name || 'photo' }), { text: f.image ? H.t('jbCompress') : H.t('jbWait') });
+      const jb = Jobs.start(H.t('jbCloudUp', { x: f.name || 'photo' }), { text: f.image ? H.t('jbCompress') : H.t('jbWait'), file: f.id, dir: 'up' });
       try {
       const up = f.image ? (await H.compress?.(src) || src) : src;
       try {
@@ -344,8 +344,8 @@ export const relayedFile = id => relayed.get(id) || null;
 export const isRemote = r => !!sess && !!r && !r.blob && ((r.origin && r.origin !== device()) || (r.owner && r.owner !== me()));
 export async function fromCloud(r, keep = true, jb0 = null) {
   const res = await call(`/api/cloud/${encodeURIComponent(r.id)}`, { raw: 'response' });   // not in the cloud → throws (404), quietly
-  const jb = jb0 || Jobs.start(H.t('jbDown', { x: r.name || 'photo' }), { text: H.t('jbWait') });
-  if (jb0) jb.title(H.t('jbDown', { x: r.name || 'file' }));
+  const jb = jb0 || Jobs.start(H.t('jbDown', { x: r.name || 'photo' }), { text: H.t('jbWait'), file: r.id, dir: 'down' });
+  if (jb0) jb.title(H.t('jbDown', { x: r.name || 'file' })).dir('down');
   let blob;
   try { blob = await download(res, (a, b) => jb.bytes(a, b)); } finally { if (!jb0) jb.done(); }
   const type = blob.type || res.headers.get('Content-Type') || 'image/jpeg';
@@ -379,7 +379,7 @@ function relayRequest(r, { keep = false } = {}) {
   return new Promise(async (resolve, reject) => {
     try {
       const res = await call('/api/originals', { method: 'POST', body: { file: r.id } });
-      const jb = Jobs.start(H.t('jbAsk', { x: r.name || 'file' }), { text: H.t('jbAskD'), delay: keep ? 1500 : 0 });
+      const jb = Jobs.start(H.t('jbAsk', { x: r.name || 'file' }), { text: H.t('jbAskD'), delay: keep ? 1500 : 0, file: r.id, dir: 'wait' });
       const fin = f => v => { jb.done(); f(v); };
       waiting.set(res.id, { fileId: r.id, name: r.name, size: r.size, resolve: fin(resolve), reject: fin(reject), keep, jb });
       pollSoon(res.status === 'ready' ? 0 : 2500);
@@ -399,7 +399,7 @@ async function pollWaiting() {
     const s = await call('/api/originals/' + id);
     if (s.status === 'ready') {
       const r = await call(`/api/originals/${id}/data`, { raw: 'response' });
-      w.jb?.title(H.t('jbDown', { x: w.name || 'file' }));
+      w.jb?.title(H.t('jbDown', { x: w.name || 'file' })).dir('down');
       const blob = await download(r, (a, b) => w.jb?.bytes(a, b || w.size), w.size), type = r.headers.get('X-File-Type') || blob.type, name = decodeURIComponent(r.headers.get('X-File-Name') || '') || w.name;
       const file = new File([blob], name, { type }); relayed.set(w.fileId, file); waiting.delete(id);
       const rec = await db.get('files', w.fileId);
@@ -415,7 +415,7 @@ export const inboxItems = () => inbox;
 // send one requested original (the person tapped "Send" and, if needed, picked the file)
 export async function sendOriginal(q, file) {
   try {
-    const jb = Jobs.start(H.t('jbSend', { x: file.name || q.name || 'file' }), { text: H.t('jbWait') });
+    const jb = Jobs.start(H.t('jbSend', { x: file.name || q.name || 'file' }), { text: H.t('jbWait'), file: q.file_id, dir: 'up' });
     try { await upload(`/api/originals/${q.id}/data`, file, { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || q.name || 'file'), 'X-File-Type': file.type || '' }, (a, b) => jb.bytes(a, b || file.size)); } finally { jb.done(); }
   } catch (e) { if (e.code === 'too_big') { await call(`/api/originals/${q.id}/fail`, { method: 'POST', body: { error: 'too_big' } }).catch(() => {}); dropInbox(q.id); } throw e; }
   dropInbox(q.id);
@@ -432,7 +432,7 @@ export async function serveInbox(interactive) {
     if ((f.size || 0) > RELAY_MAX) { await call(`/api/originals/${q.id}/fail`, { method: 'POST', body: { error: 'uploading' } }).catch(() => {}); continue; }   // it goes via the cloud
     const file = f.blob || await H.original?.(f, interactive);
     if (!file) { left.push({ ...q, name: f.name }); continue; }
-    const jb = Jobs.start(H.t('jbSend', { x: file.name || f.name || 'file' }), { text: H.t('jbWait') });
+    const jb = Jobs.start(H.t('jbSend', { x: file.name || f.name || 'file' }), { text: H.t('jbWait'), file: f.id, dir: 'up' });
     try {
       await upload(`/api/originals/${q.id}/data`, file, { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || f.name), 'X-File-Type': file.type || f.type || '' }, (a, b) => jb.bytes(a, b || file.size));
     } catch (e) { if (e.code === 'too_big') await call(`/api/originals/${q.id}/fail`, { method: 'POST', body: { error: 'too_big' } }).catch(() => {}); else left.push({ ...q, name: f.name }); } finally { jb.done(); }

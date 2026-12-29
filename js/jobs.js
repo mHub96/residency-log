@@ -12,6 +12,11 @@ export const fmtBytes = n => n >= 1e9 ? (n / 1024 ** 3).toFixed(2) + ' GB' : n >
 const fmtTime = s => s < 1 ? '' : s < 60 ? t('jbSecs', { n: Math.ceil(s) }) : t('jbMins', { n: Math.ceil(s / 60) });
 
 const list = new Map(); let n = 0, btn, pop, card, front = null, bye = 0, raf = 0;
+// the round icon can be put away (its list's "Hide") and brought back from More → Appearance; work still shows on the files themselves
+const LSK = 'rl-jobs-btn';
+let btnOn = (() => { try { return localStorage.getItem(LSK) !== 'off'; } catch { return true; } })();
+export const buttonOn = () => btnOn;
+export function setButton(on) { btnOn = !!on; try { localStorage.setItem(LSK, on ? 'on' : 'off'); } catch {} if (!on) pop?.classList.remove('open'); soon(); }
 const all = () => [...list.values()].filter(j => j.visible);
 const overall = () => { const a = all().filter(j => j.f > 0 || j.known); if (!a.length) return 0; return a.reduce((s, j) => s + (j.f || 0), 0) / a.length; };
 
@@ -26,7 +31,7 @@ function ensure() {
 }
 function paint() {
   ensure(); const a = all(), bg = a.filter(j => j !== front);
-  btn.classList.toggle('on', bg.length > 0); if (!a.length) pop.classList.remove('open');
+  btn.classList.toggle('on', btnOn && bg.length > 0); if (!a.length) pop.classList.remove('open');
   const f = overall(), known = a.some(j => j.f > 0);
   btn.classList.toggle('idle', !known);
   btn.querySelector('.pg').style.strokeDasharray = `${known ? Math.max(3, Math.round(f * 100)) : 25} 100`;
@@ -41,7 +46,8 @@ function paint() {
     return;
   }
   pop.dataset.sig = sig;
-  pop.innerHTML = `<h4>${esc(t('jbTitle'))}</h4>` + (a.map(j => `<div class="job${j.f > 0 ? ' known' : ''}"><div class="jt"><b>${esc(j.title)}</b>${j.cancel ? `<button class="chip sm" data-jx="${j.id}">${esc(t('cancel'))}</button>` : ''}</div><small>${esc(j.text || '…')}</small><div class="bar"><i style="width:${Math.max(2, Math.min(100, (j.f || 0) * 100))}%"></i></div></div>`).join('') || `<p class="hint">${esc(t('jbNone'))}</p>`);
+  pop.innerHTML = `<div class="jh"><h4>${esc(t('jbTitle'))}</h4><button class="chip sm" data-jhide>${esc(t('jbHideBtn'))}</button></div>` + (a.map(j => `<div class="job${j.f > 0 ? ' known' : ''}"><div class="jt"><b>${esc(j.title)}</b>${j.cancel ? `<button class="chip sm" data-jx="${j.id}">${esc(t('cancel'))}</button>` : ''}</div><small>${esc(j.text || '…')}</small><div class="bar"><i style="width:${Math.max(2, Math.min(100, (j.f || 0) * 100))}%"></i></div></div>`).join('') || `<p class="hint">${esc(t('jbNone'))}</p>`);
+  pop.querySelector('[data-jhide]').onclick = () => { setButton(false); window.dispatchEvent(new CustomEvent('rl-jobs-hidden')); };
   pop.querySelectorAll('[data-jx]').forEach(b => (b.onclick = () => { const j = list.get(b.dataset.jx); if (j?.cancel) j.cancel(); }));
 }
 function drop(now) {
@@ -69,13 +75,39 @@ function paintCard() {
   const st = card.querySelector('.wkSteps'), sig = j.steps ? j.steps.join('|') + j.step : '';
   if (st.dataset.sig !== sig) { st.dataset.sig = sig; st.innerHTML = j.steps ? j.steps.map((s, i) => `<span class="${i < j.step ? 'past' : i === j.step ? 'on' : ''}"><i></i>${esc(s)}</span>`).join('') : ''; }
 }
-const soon = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); paintCard(); }); };
+const soon = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); paintCard(); paintFiles(); }); };
+
+/* progress on the files themselves (as in NeuroCore): every tile or thumbnail with data-fid="<file id>" gets a ring with the
+   percentage and an arrow (↑ uploading, ↓ downloading) while that file moves, or a slow ring while it waits for its owner's phone */
+const RING = '<svg viewBox="0 0 36 36" aria-hidden="true"><circle class="tr" cx="18" cy="18" r="15"/><circle class="pg" cx="18" cy="18" r="15" pathLength="100"/></svg>';
+function fileStates() {
+  const m = new Map();
+  for (const j of list.values()) if (j.file) { const o = m.get(j.file); if (!o || j.f > o.f) m.set(j.file, { f: j.f, dir: j.dir || 'down' }); }
+  return m;
+}
+let mo = null;
+function paintFiles() {
+  const st = fileStates();
+  if (st.size && !mo) { mo = new MutationObserver(() => soon()); mo.observe(document.body, { childList: true, subtree: true }); }
+  if (!st.size && mo) { mo.disconnect(); mo = null; }
+  for (const o of document.querySelectorAll('.fprog')) { const id = o.parentElement?.dataset.fid; if (!st.has(id)) { o.parentElement.classList.remove('fmoving'); o.remove(); } }
+  for (const [id, s] of st) for (const el of document.querySelectorAll(`[data-fid="${CSS.escape(id)}"]`)) {
+    let o = el.querySelector(':scope > .fprog');
+    if (!o) { o = document.createElement('span'); o.className = 'fprog'; o.setAttribute('aria-hidden', 'true'); o.innerHTML = RING + '<b></b><i></i>'; el.append(o); el.classList.add('fmoving'); }
+    const pc = Math.round((s.f || 0) * 100), known = s.f > 0, wait = s.dir === 'wait';
+    o.classList.toggle('known', known); o.classList.toggle('small', el.offsetWidth < 70);
+    o.querySelector('.pg').style.strokeDasharray = `${known ? Math.max(3, pc) : 25} 100`;
+    const b = known ? pc + '%' : '', i = wait ? '⋯' : s.dir === 'up' ? '↑' : '↓';
+    if (o.querySelector('b').textContent !== b) o.querySelector('b').textContent = b;
+    if (o.querySelector('i').textContent !== i) o.querySelector('i').textContent = i;
+  }
+}
 
 // start(title, { text, show, after, cancel, back, steps, step, delay })
 //   show: open the work card (after `after` ms, so quick things never flash); otherwise it lives in the mini icon only.
 //   delay: a background job only joins the icon if it is still running after this many ms (e.g. routine syncs).
 export function start(title, o = {}) {
-  const id = 'j' + ++n, j = { id, title, text: o.text || '', f: 0, cancel: o.cancel || null, back: o.back, steps: o.steps || null, step: o.step || 0, hidden: !o.show, visible: !o.delay, t0: performance.now(), samples: [] };
+  const id = 'j' + ++n, j = { id, file: o.file || null, dir: o.dir || null, title, text: o.text || '', f: 0, cancel: o.cancel || null, back: o.back, steps: o.steps || null, step: o.step || 0, hidden: !o.show, visible: !o.delay, t0: performance.now(), samples: [] };
   list.set(id, j); soon();
   let wait = 0, vis = 0;
   if (o.delay) vis = setTimeout(() => { j.visible = true; soon(); }, o.delay);
@@ -84,6 +116,7 @@ export function start(title, o = {}) {
     id,
     set(text, f) { j.text = text; if (f != null) j.f = Math.max(0, Math.min(1, f)); soon(); return api; },
     title(s) { j.title = s; soon(); return api; },
+    dir(d) { j.dir = d; soon(); return api; },
     step(i, text) { j.step = i; if (text != null) j.text = text; j.f = 0; j.samples = []; soon(); return api; },
     // bytes moved so far: shows "45% · 3.4 of 7.5 MB · 1.2 MB/s · 4 s left"
     bytes(done, total, verb) {
@@ -106,4 +139,4 @@ export async function wrap(title, fn, o = {}) {
   try { return await fn(j); } finally { j.done(); }
 }
 export const count = () => all().length;
-export const Jobs = { start, wrap, count, fmtBytes };
+export const Jobs = { start, wrap, count, fmtBytes, setButton, buttonOn };
