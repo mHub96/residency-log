@@ -6,7 +6,7 @@ import { buildPDF } from './pdf.js';
 import { Jobs, fmtBytes } from './jobs.js';
 import { Cats } from './cats.js';
 import * as Sync from './sync.js';
-const APP_VERSION = '2.12.2';   // keep in step with VERSION in sw.js
+const APP_VERSION = '2.12.3';   // keep in step with VERSION in sw.js
 
 /* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -318,7 +318,7 @@ addEventListener('rl-jobs-hidden', () => toast(t('jbHidden'), 'info'));
     if (off()) { const y = scrollY; scrollTo(scrollX, y + 1); scrollTo(scrollX, y); }
   };
   const soon = () => { clearTimeout(tm); tm = setTimeout(check, 300); };
-  ['focusout', 'pageshow', 'focus', 'scroll', 'orientationchange'].forEach(e => addEventListener(e, soon, { passive: true }));
+  ['focusout', 'pageshow', 'focus', 'scroll', 'scrollend', 'touchend', 'orientationchange'].forEach(e => addEventListener(e, soon, { passive: true }));
   document.addEventListener('visibilitychange', soon);
   window.visualViewport?.addEventListener('resize', soon);
   setInterval(check, 1000);
